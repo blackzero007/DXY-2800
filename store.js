@@ -92,7 +92,14 @@ function createActivity(type, name, creatorName, extraFields = {}) {
     expenses: [],
     extraFields: extraFields || {},
     days: activityType.supportsDays ? [] : undefined,
-    transferConfirmations: {}
+    transferConfirmations: {},
+    reminderSettings: {
+      enabled: false,
+      remindTime: '20:00',
+      remindExpense: true,
+      remindPayment: true,
+      lastRemindedAt: null
+    }
   };
 
   if (activityType.supportsDays) {
@@ -134,6 +141,16 @@ function getActivity(inviteCode) {
 
   if (activity.archived === undefined) {
     activity.archived = false;
+  }
+
+  if (!activity.reminderSettings) {
+    activity.reminderSettings = {
+      enabled: false,
+      remindTime: '20:00',
+      remindExpense: true,
+      remindPayment: true,
+      lastRemindedAt: null
+    };
   }
 
   return activity;
@@ -458,6 +475,101 @@ function updateMemberRatio(inviteCode, memberId, ratio) {
   return member;
 }
 
+function updateReminderSettings(inviteCode, settings) {
+  const activities = readActivities();
+  const activity = activities[inviteCode.toUpperCase()];
+  if (!activity) {
+    return null;
+  }
+
+  if (!activity.reminderSettings) {
+    activity.reminderSettings = {
+      enabled: false,
+      remindTime: '20:00',
+      remindExpense: true,
+      remindPayment: true,
+      lastRemindedAt: null
+    };
+  }
+
+  if (settings.enabled !== undefined) {
+    activity.reminderSettings.enabled = settings.enabled;
+  }
+  if (settings.remindTime !== undefined) {
+    activity.reminderSettings.remindTime = settings.remindTime;
+  }
+  if (settings.remindExpense !== undefined) {
+    activity.reminderSettings.remindExpense = settings.remindExpense;
+  }
+  if (settings.remindPayment !== undefined) {
+    activity.reminderSettings.remindPayment = settings.remindPayment;
+  }
+
+  writeActivities(activities);
+  return activity.reminderSettings;
+}
+
+function updateLastRemindedAt(inviteCode) {
+  const activities = readActivities();
+  const activity = activities[inviteCode.toUpperCase()];
+  if (!activity) {
+    return false;
+  }
+
+  if (!activity.reminderSettings) {
+    activity.reminderSettings = {
+      enabled: false,
+      remindTime: '20:00',
+      remindExpense: true,
+      remindPayment: true,
+      lastRemindedAt: null
+    };
+  }
+
+  activity.reminderSettings.lastRemindedAt = new Date().toISOString();
+  writeActivities(activities);
+  return true;
+}
+
+function getPendingReminders() {
+  const activities = readActivities();
+  const pending = [];
+  const now = new Date();
+  const todayStr = now.toDateString();
+
+  for (const [code, activity] of Object.entries(activities)) {
+    if (activity.archived) continue;
+    if (!activity.reminderSettings || !activity.reminderSettings.enabled) continue;
+
+    const remindTime = activity.reminderSettings.remindTime || '20:00';
+    const [hours, minutes] = remindTime.split(':').map(Number);
+    const remindDate = new Date();
+    remindDate.setHours(hours, minutes, 0, 0);
+
+    const lastReminded = activity.reminderSettings.lastRemindedAt 
+      ? new Date(activity.reminderSettings.lastRemindedAt) 
+      : null;
+
+    const lastRemindedToday = lastReminded && lastReminded.toDateString() === todayStr;
+
+    if (now >= remindDate && !lastRemindedToday) {
+      pending.push({
+        inviteCode: code,
+        name: activity.name,
+        type: activity.type,
+        remindTime: remindTime,
+        remindExpense: activity.reminderSettings.remindExpense,
+        remindPayment: activity.reminderSettings.remindPayment,
+        members: activity.members,
+        expenses: activity.expenses,
+        transferConfirmations: activity.transferConfirmations || {}
+      });
+    }
+  }
+
+  return pending;
+}
+
 module.exports = {
   createActivity,
   getActivity,
@@ -475,6 +587,9 @@ module.exports = {
   batchArchiveActivities,
   batchDeleteActivities,
   getBatchActivities,
+  updateReminderSettings,
+  updateLastRemindedAt,
+  getPendingReminders,
   createDinner: (name, creatorName) => createActivity('dinner', name, creatorName),
   getDinner: getActivity,
   joinDinner: joinActivity

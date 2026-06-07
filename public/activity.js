@@ -11,6 +11,9 @@ let barChart = null;
 let exportImageDataUrl = '';
 let ocrItems = [];
 let ocrMerchantName = '';
+let reminderSettings = null;
+let reminderCheckInterval = null;
+let lastReminderDate = null;
 
 let CATEGORIES = [];
 let CATEGORY_COLORS = {};
@@ -99,6 +102,8 @@ async function loadActivity() {
     applyThemeColor();
     renderActivity();
     loadSettlement();
+    loadReminderSettings();
+    startReminderCheck();
 
     const isCreated = getUrlParam('created');
     if (isCreated === '1') {
@@ -137,6 +142,12 @@ function renderActivity() {
   } else {
     document.getElementById('archivedStatus').style.display = 'none';
     document.getElementById('activeStatus').style.display = 'flex';
+    
+    const isCreator = currentActivity.members.some(m => m.id === memberId && m.isCreator);
+    const reminderBtn = document.getElementById('reminderSettingsBtn');
+    if (reminderBtn) {
+      reminderBtn.style.display = isCreator ? 'inline-block' : 'none';
+    }
   }
 
   renderActivityInfo();
@@ -1396,12 +1407,14 @@ window.addEventListener('click', (e) => {
   const exportModal = document.getElementById('exportImageModal');
   const addDayModal = document.getElementById('addDayModal');
   const ratioModal = document.getElementById('ratioModal');
+  const reminderModal = document.getElementById('reminderModal');
 
   if (e.target === qrModal) closeQrModal();
   if (e.target === ocrModal) closeOcrModal();
   if (e.target === exportModal) closeExportImageModal();
   if (e.target === addDayModal) closeAddDayModal();
   if (e.target === ratioModal) closeRatioModal();
+  if (e.target === reminderModal) closeReminderModal();
 });
 
 async function toggleArchive() {
@@ -1441,5 +1454,282 @@ async function toggleArchive() {
 }
 
 document.getElementById('ocrFileInput').addEventListener('change', handleOcrFileSelect);
+
+async function loadReminderSettings() {
+  if (!currentInviteCode) return;
+  
+  try {
+    const res = await fetch(`/api/activities/${currentInviteCode}/reminder`);
+    const data = await res.json();
+    
+    if (res.ok) {
+      reminderSettings = data;
+    }
+  } catch (err) {
+    console.error('加载提醒设置失败:', err);
+  }
+}
+
+function showReminderModal() {
+  if (!currentActivity || !currentActivity.members.some(m => m.id === memberId && m.isCreator)) {
+    showToast('只有创建者可以设置提醒', 'error');
+    return;
+  }
+  
+  const modal = document.getElementById('reminderModal');
+  if (!modal) return;
+  
+  if (reminderSettings) {
+    document.getElementById('reminderEnabled').checked = reminderSettings.enabled;
+    document.getElementById('remindTime').value = reminderSettings.remindTime || '20:00';
+    document.getElementById('remindExpense').checked = reminderSettings.remindExpense !== false;
+    document.getElementById('remindPayment').checked = reminderSettings.remindPayment !== false;
+  }
+  
+  updateNotificationPermissionHint();
+  modal.style.display = 'flex';
+}
+
+function closeReminderModal() {
+  const modal = document.getElementById('reminderModal');
+  if (modal) {
+    modal.style.display = 'none';
+  }
+}
+
+async function saveReminderSettings() {
+  if (!currentInviteCode || !memberId) {
+    showToast('请先加入活动', 'error');
+    return;
+  }
+  
+  const enabled = document.getElementById('reminderEnabled').checked;
+  const remindTime = document.getElementById('remindTime').value;
+  const remindExpense = document.getElementById('remindExpense').checked;
+  const remindPayment = document.getElementById('remindPayment').checked;
+  
+  try {
+    const res = await fetch(`/api/activities/${currentInviteCode}/reminder`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        enabled,
+        remindTime,
+        remindExpense,
+        remindPayment,
+        memberId
+      })
+    });
+    
+    const data = await res.json();
+    
+    if (!res.ok) {
+      showToast(data.error || '保存失败', 'error');
+      return;
+    }
+    
+    reminderSettings = data;
+    showToast('提醒设置已保存', 'success');
+    closeReminderModal();
+    
+    if (enabled && Notification.permission !== 'granted') {
+      requestNotificationPermission();
+    }
+    
+    if (enabled) {
+      startReminderCheck();
+    } else {
+      stopReminderCheck();
+    }
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+}
+
+function updateNotificationPermissionHint() {
+  const hintEl = document.getElementById('notificationPermissionHint');
+  if (!hintEl) return;
+  
+  if (Notification.permission === 'granted') {
+    hintEl.style.display = 'none';
+  } else if (Notification.permission === 'denied') {
+    hintEl.innerHTML = '<p>⚠️ 通知权限已被拒绝，请在浏览器设置中开启通知权限</p>';
+    hintEl.style.display = 'block';
+  } else {
+    hintEl.innerHTML = `
+      <p>💡 提示：需要开启浏览器通知权限才能收到桌面提醒</p>
+      <button type="button" class="btn btn-small btn-secondary" onclick="requestNotificationPermission()">开启通知权限</button>
+    `;
+    hintEl.style.display = 'block';
+  }
+}
+
+function requestNotificationPermission() {
+  if (!('Notification' in window)) {
+    showToast('您的浏览器不支持通知功能', 'error');
+    return;
+  }
+  
+  Notification.requestPermission().then((permission) => {
+    if (permission === 'granted') {
+      showToast('通知权限已开启', 'success');
+      updateNotificationPermissionHint();
+      
+      if (currentActivity) {
+        sendBrowserNotification('🔔 提醒设置已生效', `当到达提醒时间时，您将收到"${currentActivity.name}"的催款提醒`, currentInviteCode);
+      }
+    } else if (permission === 'denied') {
+      showToast('通知权限被拒绝', 'error');
+      updateNotificationPermissionHint();
+    }
+  });
+}
+
+function sendBrowserNotification(title, body, inviteCode) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') {
+    return;
+  }
+  
+  try {
+    const notification = new Notification(title, {
+      body: body,
+      icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🔔</text></svg>',
+      badge: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">💰</text></svg>',
+      tag: `reminder_${inviteCode}`,
+      requireInteraction: true
+    });
+    
+    notification.onclick = () => {
+      window.focus();
+      if (inviteCode) {
+        window.location.href = `/activity.html?code=${inviteCode}`;
+      }
+      notification.close();
+    };
+    
+    setTimeout(() => {
+      notification.close();
+    }, 30000);
+  } catch (err) {
+    console.error('发送通知失败:', err);
+  }
+}
+
+function startReminderCheck() {
+  stopReminderCheck();
+  
+  if (!reminderSettings || !reminderSettings.enabled) {
+    return;
+  }
+  
+  checkAndSendReminders();
+  reminderCheckInterval = setInterval(checkAndSendReminders, 60000);
+}
+
+function stopReminderCheck() {
+  if (reminderCheckInterval) {
+    clearInterval(reminderCheckInterval);
+    reminderCheckInterval = null;
+  }
+}
+
+async function checkAndSendReminders() {
+  if (!memberId || !currentActivity || !reminderSettings || !reminderSettings.enabled) {
+    return;
+  }
+  
+  const now = new Date();
+  const todayStr = now.toDateString();
+  
+  if (lastReminderDate === todayStr) {
+    return;
+  }
+  
+  const remindTime = reminderSettings.remindTime || '20:00';
+  const [hours, minutes] = remindTime.split(':').map(Number);
+  const remindDate = new Date();
+  remindDate.setHours(hours, minutes, 0, 0);
+  
+  if (now < remindDate) {
+    return;
+  }
+  
+  const hasExpense = currentActivity.expenses.some(e => e.memberId === memberId);
+  const needsReminderExpense = reminderSettings.remindExpense && !hasExpense;
+  
+  let needsReminderPayment = false;
+  let paymentAmount = 0;
+  let payTo = [];
+  
+  if (reminderSettings.remindPayment) {
+    const settlement = await getSettlementData();
+    if (settlement && settlement.balances) {
+      const myBalance = settlement.balances.find(b => b.memberId === memberId);
+      if (myBalance && myBalance.balance < -0.01) {
+        needsReminderPayment = true;
+        paymentAmount = Math.abs(myBalance.balance);
+        
+        const pendingTransfers = settlement.transfers.filter(t => 
+          t.fromId === memberId && !t.confirmed
+        );
+        payTo = pendingTransfers.map(t => t.to);
+      }
+    }
+  }
+  
+  if (!needsReminderExpense && !needsReminderPayment) {
+    lastReminderDate = todayStr;
+    acknowledgeReminder();
+    return;
+  }
+  
+  let title = '';
+  let body = '';
+  
+  if (needsReminderExpense && needsReminderPayment) {
+    title = '🔔 催款提醒';
+    body = `「${currentActivity.name}」您还未填写消费记录，且需付款 ¥${paymentAmount.toFixed(2)}，请尽快处理！`;
+  } else if (needsReminderExpense) {
+    title = '📝 消费记录提醒';
+    body = `「${currentActivity.name}」您还未填写消费记录，请尽快补充您的消费信息！`;
+  } else if (needsReminderPayment) {
+    title = '💰 付款提醒';
+    body = `「${currentActivity.name}」您需付款 ¥${paymentAmount.toFixed(2)}${payTo.length > 0 ? ' 给 ' + payTo.join('、') : ''}，请尽快转账！`;
+  }
+  
+  if (title && body) {
+    sendBrowserNotification(title, body, currentInviteCode);
+    lastReminderDate = todayStr;
+    acknowledgeReminder();
+  }
+}
+
+async function getSettlementData() {
+  if (!currentInviteCode) return null;
+  
+  try {
+    const res = await fetch(`/api/activities/${currentInviteCode}/settlement`);
+    const data = await res.json();
+    return res.ok ? data : null;
+  } catch (err) {
+    console.error('获取结算数据失败:', err);
+    return null;
+  }
+}
+
+async function acknowledgeReminder() {
+  if (!currentInviteCode || !memberId) return;
+  
+  try {
+    await fetch(`/api/reminders/${currentInviteCode}/acknowledge`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ memberId })
+    });
+  } catch (err) {
+    console.error('确认提醒失败:', err);
+  }
+}
 
 loadActivity();

@@ -24,6 +24,7 @@
       </div>
       <div id="activeStatus" class="active-status" style="display:none;">
         <button class="btn-archive-small" onclick="toggleArchive()">📦 归档活动</button>
+        <button class="btn-reminder-small" id="reminderSettingsBtn" onclick="showReminderModal()" style="display:none;">🔔 催款提醒</button>
         <a href="/history.html" class="btn-history-small">📋 历史记录</a>
       </div>
       <div id="activityInfo" class="activity-info"></div>
@@ -251,6 +252,56 @@
         <div class="modal-actions">
           <button class="btn btn-secondary" onclick="closeRatioModal()">取消</button>
           <button class="btn btn-primary" onclick="saveRatios()">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="reminderModal" class="modal">
+      <div class="modal-content reminder-modal">
+        <span class="modal-close" onclick="closeReminderModal()">&times;</span>
+        <h3>🔔 定时催款提醒设置</h3>
+        <p class="reminder-tip">设置每日自动提醒时间，系统将定时通知未填写消费的成员和未付款的成员</p>
+        
+        <div class="reminder-settings">
+          <div class="form-group reminder-enable-group">
+            <label class="switch-label">
+              <span class="switch-text">启用定时提醒</span>
+              <label class="switch">
+                <input type="checkbox" id="reminderEnabled">
+                <span class="slider"></span>
+              </label>
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label for="remindTime">提醒时间</label>
+            <input type="time" id="remindTime" value="20:00">
+            <span class="form-hint">每天在设定时间自动发送提醒通知</span>
+          </div>
+
+          <div class="form-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="remindExpense" checked>
+              <span>提醒未填写消费的成员补充记录</span>
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="remindPayment" checked>
+              <span>提醒未付款的成员尽快转账</span>
+            </label>
+          </div>
+
+          <div class="notification-permission-hint" id="notificationPermissionHint">
+            <p>💡 提示：需要开启浏览器通知权限才能收到桌面提醒</p>
+            <button type="button" class="btn btn-small btn-secondary" onclick="requestNotificationPermission()">开启通知权限</button>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button class="btn btn-secondary" onclick="closeReminderModal()">取消</button>
+          <button class="btn btn-primary" onclick="saveReminderSettings()">保存设置</button>
         </div>
       </div>
     </div>

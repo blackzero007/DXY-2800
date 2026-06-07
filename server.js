@@ -425,6 +425,170 @@ app.post('/api/activities/batch/get', (req, res) => {
   }
 });
 
+app.get('/api/activities/:inviteCode/reminder', (req, res) => {
+  try {
+    const { inviteCode } = req.params;
+    const activity = store.getActivity(inviteCode.toUpperCase());
+
+    if (!activity) {
+      return res.status(404).json({ error: '活动不存在' });
+    }
+
+    res.json(activity.reminderSettings || {
+      enabled: false,
+      remindTime: '20:00',
+      remindExpense: true,
+      remindPayment: true,
+      lastRemindedAt: null
+    });
+  } catch (err) {
+    console.error('获取提醒设置失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.put('/api/activities/:inviteCode/reminder', (req, res) => {
+  try {
+    const { inviteCode } = req.params;
+    const { enabled, remindTime, remindExpense, remindPayment, memberId } = req.body;
+
+    const activity = store.getActivity(inviteCode.toUpperCase());
+    if (!activity) {
+      return res.status(404).json({ error: '活动不存在' });
+    }
+
+    const isCreator = activity.members.some(m => m.id === memberId && m.isCreator);
+    if (!isCreator) {
+      return res.status(403).json({ error: '只有活动创建者可以设置提醒' });
+    }
+
+    const settings = store.updateReminderSettings(inviteCode, {
+      enabled,
+      remindTime,
+      remindExpense,
+      remindPayment
+    });
+
+    if (!settings) {
+      return res.status(500).json({ error: '更新失败' });
+    }
+
+    res.json(settings);
+  } catch (err) {
+    console.error('更新提醒设置失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.get('/api/reminders/pending', (req, res) => {
+  try {
+    const { memberId } = req.query;
+    const pending = store.getPendingReminders();
+
+    if (memberId) {
+      const userPending = pending.filter(p => 
+        p.members.some(m => m.id === memberId)
+      ).map(p => {
+        const member = p.members.find(m => m.id === memberId);
+        const hasExpense = p.expenses.some(e => e.memberId === memberId);
+        const transfers = calculateTransfersForMember(p, memberId);
+        
+        return {
+          inviteCode: p.inviteCode,
+          name: p.name,
+          type: p.type,
+          remindTime: p.remindTime,
+          remindExpense: p.remindExpense && !hasExpense,
+          remindPayment: p.remindPayment && transfers.needsToPay,
+          needsToPayAmount: transfers.needsToPayAmount,
+          needsToPayTo: transfers.needsToPayTo,
+          memberName: member ? member.name : ''
+        };
+      });
+      res.json(userPending);
+    } else {
+      res.json(pending);
+    }
+  } catch (err) {
+    console.error('获取待提醒列表失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+function calculateTransfersForMember(activityData, memberId) {
+  const { members, expenses, transferConfirmations } = activityData;
+  const memberCount = members.length;
+
+  if (memberCount === 0 || expenses.length === 0) {
+    return { needsToPay: false, needsToPayAmount: 0, needsToPayTo: [] };
+  }
+
+  const totalAmount = expenses.reduce((sum, e) => sum + e.amount, 0);
+  const perPerson = totalAmount / memberCount;
+  const member = members.find(m => m.id === memberId);
+
+  if (!member) {
+    return { needsToPay: false, needsToPayAmount: 0, needsToPayTo: [] };
+  }
+
+  const paid = expenses
+    .filter(e => e.memberId === memberId)
+    .reduce((sum, e) => sum + e.amount, 0);
+  const balance = paid - perPerson;
+
+  const debtors = [];
+  const creditors = [];
+
+  for (const m of members) {
+    const memberPaid = expenses
+      .filter(e => e.memberId === m.id)
+      .reduce((sum, e) => sum + e.amount, 0);
+    const memberBalance = memberPaid - perPerson;
+    const rounded = Math.round(memberBalance * 100) / 100;
+
+    if (rounded < -0.01) {
+      debtors.push({ ...m, balance: Math.abs(rounded) });
+    } else if (rounded > 0.01) {
+      creditors.push({ ...m, balance: rounded });
+    }
+  }
+
+  if (balance < -0.01) {
+    const needsToPayAmount = Math.abs(Math.round(balance * 100) / 100);
+    const payTo = creditors.map(c => c.name);
+    return { needsToPay: true, needsToPayAmount, needsToPayTo: payTo };
+  }
+
+  return { needsToPay: false, needsToPayAmount: 0, needsToPayTo: [] };
+}
+
+app.post('/api/reminders/:inviteCode/acknowledge', (req, res) => {
+  try {
+    const { inviteCode } = req.params;
+    const { memberId } = req.body;
+
+    const activity = store.getActivity(inviteCode.toUpperCase());
+    if (!activity) {
+      return res.status(404).json({ error: '活动不存在' });
+    }
+
+    const isMember = activity.members.some(m => m.id === memberId);
+    if (!isMember) {
+      return res.status(403).json({ error: '不是活动成员' });
+    }
+
+    const isCreator = activity.members.some(m => m.id === memberId && m.isCreator);
+    if (isCreator) {
+      store.updateLastRemindedAt(inviteCode);
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error('确认提醒失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
 app.post('/api/dinners', (req, res) => {
   try {
     const { name, creatorName } = req.body;

@@ -356,5 +356,114 @@ document.getElementById('inviteCode').addEventListener('input', (e) => {
   e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
 });
 
+let globalReminderCheckInterval = null;
+let globalLastReminderDates = {};
+
+function startGlobalReminderCheck() {
+  if (globalReminderCheckInterval) {
+    clearInterval(globalReminderCheckInterval);
+  }
+  
+  checkGlobalReminders();
+  globalReminderCheckInterval = setInterval(checkGlobalReminders, 60000);
+}
+
+function stopGlobalReminderCheck() {
+  if (globalReminderCheckInterval) {
+    clearInterval(globalReminderCheckInterval);
+    globalReminderCheckInterval = null;
+  }
+}
+
+async function checkGlobalReminders() {
+  const memberId = localStorage.getItem('memberId');
+  if (!memberId) return;
+  
+  try {
+    const res = await fetch(`/api/reminders/pending?memberId=${memberId}`);
+    if (!res.ok) return;
+    
+    const reminders = await res.json();
+    if (!reminders || reminders.length === 0) return;
+    
+    const today = new Date().toDateString();
+    
+    for (const reminder of reminders) {
+      const lastReminded = globalLastReminderDates[reminder.inviteCode];
+      if (lastReminded === today) continue;
+      
+      if (reminder.remindExpense || reminder.remindPayment) {
+        let title = '';
+        let body = '';
+        
+        if (reminder.remindExpense && reminder.remindPayment) {
+          title = '🔔 催款提醒';
+          body = `「${reminder.name}」您还未填写消费记录，且需付款 ¥${reminder.needsToPayAmount.toFixed(2)}，请尽快处理！`;
+        } else if (reminder.remindExpense) {
+          title = '📝 消费记录提醒';
+          body = `「${reminder.name}」您还未填写消费记录，请尽快补充您的消费信息！`;
+        } else if (reminder.remindPayment) {
+          title = '💰 付款提醒';
+          body = `「${reminder.name}」您需付款 ¥${reminder.needsToPayAmount.toFixed(2)}，请尽快转账！`;
+        }
+        
+        if (title && body) {
+          sendGlobalNotification(title, body, reminder.inviteCode);
+          globalLastReminderDates[reminder.inviteCode] = today;
+          acknowledgeGlobalReminder(reminder.inviteCode, memberId);
+        }
+      }
+    }
+  } catch (err) {
+    console.error('检查全局提醒失败:', err);
+  }
+}
+
+function sendGlobalNotification(title, body, inviteCode) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') {
+    return;
+  }
+  
+  try {
+    const notification = new Notification(title, {
+      body: body,
+      icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🔔</text></svg>',
+      badge: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">💰</text></svg>',
+      tag: `global_reminder_${inviteCode}`,
+      requireInteraction: true
+    });
+    
+    notification.onclick = () => {
+      window.focus();
+      if (inviteCode) {
+        window.location.href = `/activity.html?code=${inviteCode}`;
+      }
+      notification.close();
+    };
+    
+    setTimeout(() => {
+      notification.close();
+    }, 30000);
+  } catch (err) {
+    console.error('发送全局通知失败:', err);
+  }
+}
+
+async function acknowledgeGlobalReminder(inviteCode, memberId) {
+  try {
+    await fetch(`/api/reminders/${inviteCode}/acknowledge`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ memberId })
+    });
+  } catch (err) {
+    console.error('确认全局提醒失败:', err);
+  }
+}
+
+if (localStorage.getItem('memberId')) {
+  startGlobalReminderCheck();
+}
+
 loadActivityTypes();
 initFromUrl();
