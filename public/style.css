@@ -45,6 +45,29 @@ header h1 {
   padding: 18px 24px;
   margin-bottom: 25px;
   animation: slideDown 0.5s ease;
+  transition: all 0.3s ease;
+}
+
+.scan-notice.success {
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+  border-color: #10b981;
+}
+
+.scan-notice.success .scan-text strong {
+  color: #065f46;
+}
+
+.scan-notice.success .scan-text p {
+  color: #047857;
+}
+
+.scan-notice.loading .scan-icon {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 @keyframes slideDown {

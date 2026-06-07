@@ -12,34 +12,113 @@ function getUrlParam(name) {
   return params.get(name);
 }
 
+async function autoJoinDinner(inviteCode, memberName) {
+  const scanNotice = document.getElementById('scanNotice');
+  if (scanNotice) {
+    scanNotice.className = 'scan-notice loading';
+    scanNotice.innerHTML = `
+      <span class="scan-icon">⏳</span>
+      <div class="scan-text">
+        <strong>正在加入聚餐...</strong>
+        <p>以 "${escapeHtml(memberName)}" 的身份自动加入</p>
+      </div>
+    `;
+    scanNotice.style.display = 'flex';
+  }
+
+  try {
+    const res = await fetch(`/api/dinners/${inviteCode}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ memberName })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      showManualJoinUI(inviteCode, memberName, data.error || '加入失败');
+      return;
+    }
+
+    localStorage.setItem('memberId', data.member.id);
+    localStorage.setItem('memberName', data.member.name);
+
+    if (scanNotice) {
+      scanNotice.className = 'scan-notice success';
+      scanNotice.innerHTML = `
+        <span class="scan-icon">✅</span>
+        <div class="scan-text">
+          <strong>加入成功！</strong>
+          <p>正在跳转聚餐详情页...</p>
+        </div>
+      `;
+    }
+
+    showToast(data.isNew ? '加入成功！' : '欢迎回来！', 'success');
+    setTimeout(() => {
+      window.location.href = `/dinner.html?code=${inviteCode}`;
+    }, 600);
+  } catch (err) {
+    showManualJoinUI(inviteCode, memberName, '网络错误，请稍后重试');
+    console.error(err);
+  }
+}
+
+function showManualJoinUI(inviteCode, memberName, errorMsg) {
+  const scanNotice = document.getElementById('scanNotice');
+  if (scanNotice) {
+    scanNotice.className = 'scan-notice';
+    scanNotice.innerHTML = `
+      <span class="scan-icon">📱</span>
+      <div class="scan-text">
+        <strong>扫码加入聚餐</strong>
+        <p>邀请码已自动填入，请在下方输入你的姓名，点击"加入聚餐"即可</p>
+      </div>
+    `;
+    scanNotice.style.display = 'flex';
+  }
+
+  document.getElementById('inviteCode').value = inviteCode.toUpperCase();
+  const joinNameInput = document.getElementById('joinName');
+  if (memberName) {
+    joinNameInput.value = memberName;
+  }
+
+  if (errorMsg) {
+    showToast(errorMsg, 'error');
+  }
+
+  setTimeout(() => {
+    joinNameInput.focus();
+    if (joinNameInput.value) {
+      joinNameInput.select();
+    }
+
+    const joinCard = document.querySelector('.card:nth-child(3)');
+    if (joinCard) {
+      joinCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      joinCard.style.animation = 'pulse 2s ease-in-out';
+    }
+  }, 300);
+}
+
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.appendChild(document.createTextNode(text));
+  return div.innerHTML;
+}
+
 function initFromUrl() {
   const code = getUrlParam('code');
   if (code && code.length === 6) {
-    document.getElementById('inviteCode').value = code.toUpperCase();
-
-    const scanNotice = document.getElementById('scanNotice');
-    if (scanNotice) {
-      scanNotice.style.display = 'flex';
-    }
-
+    const inviteCode = code.toUpperCase();
     const savedName = localStorage.getItem('memberName');
-    const joinNameInput = document.getElementById('joinName');
-    if (savedName && !joinNameInput.value) {
-      joinNameInput.value = savedName;
+
+    if (savedName) {
+      autoJoinDinner(inviteCode, savedName);
+    } else {
+      showManualJoinUI(inviteCode, '');
     }
-
-    setTimeout(() => {
-      joinNameInput.focus();
-      if (joinNameInput.value) {
-        joinNameInput.select();
-      }
-
-      const joinCard = document.querySelector('.card:nth-child(3)');
-      if (joinCard) {
-        joinCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        joinCard.style.animation = 'pulse 2s ease-in-out';
-      }
-    }, 300);
   }
 }
 
