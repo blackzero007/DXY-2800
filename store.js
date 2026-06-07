@@ -1,6 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 
+const CATEGORIES = ['餐饮', '酒水', '甜品', '服务费', '其他'];
+
 const DATA_DIR = path.join(__dirname, 'data');
 const DINNERS_FILE = path.join(DATA_DIR, 'dinners.json');
 
@@ -66,7 +68,18 @@ function createDinner(name, creatorName) {
 
 function getDinner(inviteCode) {
   const dinners = readDinners();
-  return dinners[inviteCode] || null;
+  const dinner = dinners[inviteCode];
+  if (!dinner) return null;
+
+  if (dinner.expenses) {
+    dinner.expenses.forEach(e => {
+      if (!e.category || !CATEGORIES.includes(e.category)) {
+        e.category = '其他';
+      }
+    });
+  }
+
+  return dinner;
 }
 
 function joinDinner(inviteCode, memberName) {
@@ -92,8 +105,6 @@ function joinDinner(inviteCode, memberName) {
   writeDinners(dinners);
   return { dinner, member, isNew: true };
 }
-
-const CATEGORIES = ['餐饮', '酒水', '甜品', '服务费', '其他'];
 
 function addExpense(inviteCode, memberId, description, amount, category) {
   const dinners = readDinners();

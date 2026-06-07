@@ -82,10 +82,20 @@ async function loadDinner() {
   }
 }
 
+function normalizeExpensesCategories() {
+  if (!currentDinner || !currentDinner.expenses) return;
+  currentDinner.expenses.forEach(e => {
+    if (!e.category || !CATEGORIES.includes(e.category)) {
+      e.category = '其他';
+    }
+  });
+}
+
 function renderDinner() {
   document.getElementById('dinnerTitle').textContent = currentDinner.name;
   document.getElementById('inviteCodeDisplay').textContent = currentDinner.inviteCode;
 
+  normalizeExpensesCategories();
   renderMembers();
   renderExpenses();
   populatePayerSelect();
@@ -115,7 +125,7 @@ function renderExpenses() {
 
   let filteredExpenses = currentDinner.expenses;
   if (currentCategoryFilter !== 'all') {
-    filteredExpenses = currentDinner.expenses.filter(e => e.category === currentCategoryFilter);
+    filteredExpenses = currentDinner.expenses.filter(e => (e.category || '其他') === currentCategoryFilter);
   }
 
   if (filteredExpenses.length === 0) {
