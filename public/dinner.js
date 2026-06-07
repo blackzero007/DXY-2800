@@ -3,6 +3,25 @@ let currentInviteCode = null;
 let memberId = localStorage.getItem('memberId');
 let memberName = localStorage.getItem('memberName');
 let currentQrUrl = '';
+let currentCategoryFilter = 'all';
+let pieChart = null;
+let barChart = null;
+
+const CATEGORIES = ['餐饮', '酒水', '甜品', '服务费', '其他'];
+const CATEGORY_COLORS = {
+  '餐饮': '#FF6B6B',
+  '酒水': '#4ECDC4',
+  '甜品': '#FFE66D',
+  '服务费': '#95E1D3',
+  '其他': '#A8D8EA'
+};
+const CATEGORY_ICONS = {
+  '餐饮': '🍽️',
+  '酒水': '🍺',
+  '甜品': '🍰',
+  '服务费': '💁',
+  '其他': '📦'
+};
 
 function showToast(message, type = 'info') {
   const toast = document.getElementById('toast');
@@ -94,25 +113,38 @@ function renderExpenses() {
   const total = currentDinner.expenses.reduce((sum, e) => sum + e.amount, 0);
   document.getElementById('totalAmount').textContent = total.toFixed(2);
 
-  if (currentDinner.expenses.length === 0) {
+  let filteredExpenses = currentDinner.expenses;
+  if (currentCategoryFilter !== 'all') {
+    filteredExpenses = currentDinner.expenses.filter(e => e.category === currentCategoryFilter);
+  }
+
+  if (filteredExpenses.length === 0) {
     list.innerHTML = '<p class="empty">暂无支出记录</p>';
     return;
   }
 
-  const sorted = [...currentDinner.expenses].sort((a, b) =>
+  const sorted = [...filteredExpenses].sort((a, b) =>
     new Date(b.createdAt) - new Date(a.createdAt)
   );
 
-  list.innerHTML = sorted.map(e => `
+  list.innerHTML = sorted.map(e => {
+    const category = e.category || '其他';
+    const icon = CATEGORY_ICONS[category] || '📦';
+    return `
     <div class="expense-item">
       <div class="expense-info">
-        <div class="desc">${escapeHtml(e.description)}</div>
+        <div class="desc">
+          <span class="expense-category-tag" style="background: ${CATEGORY_COLORS[category] || '#ccc'}20; color: ${CATEGORY_COLORS[category] || '#666'}">
+            ${icon} ${escapeHtml(category)}
+          </span>
+          ${escapeHtml(e.description)}
+        </div>
         <div class="meta">${escapeHtml(e.memberName)} · ${formatDate(e.createdAt)}</div>
       </div>
       <span class="expense-amount">¥${e.amount.toFixed(2)}</span>
       <button class="expense-delete" onclick="deleteExpense('${e.id}')" title="删除">🗑️</button>
     </div>
-  `).join('');
+  `}).join('');
 }
 
 function populatePayerSelect() {
@@ -142,6 +174,9 @@ function renderSettlement(data) {
   document.getElementById('settlementTotal').textContent = data.totalAmount.toFixed(2);
   document.getElementById('settlementPerPerson').textContent = data.perPerson.toFixed(2);
   document.getElementById('transferCount').textContent = data.transfers.length;
+
+  renderCategoryStats(data.categoryStats || []);
+  renderCharts(data.categoryStats || []);
 
   const balanceList = document.getElementById('balanceList');
   if (data.balances.length === 0) {
@@ -181,12 +216,135 @@ function renderSettlement(data) {
   }
 }
 
+function renderCategoryStats(categoryStats) {
+  const list = document.getElementById('categoryStatsList');
+  if (!categoryStats || categoryStats.length === 0) {
+    list.innerHTML = '<p class="empty">暂无分类数据</p>';
+    return;
+  }
+
+  list.innerHTML = categoryStats.map(s => {
+    const color = CATEGORY_COLORS[s.category] || '#ccc';
+    const icon = CATEGORY_ICONS[s.category] || '📦';
+    return `
+      <div class="category-stat-item">
+        <div class="category-stat-info">
+          <span class="category-stat-color" style="background: ${color}"></span>
+          <span class="category-stat-name">${icon} ${escapeHtml(s.category)}</span>
+        </div>
+        <div class="category-stat-detail">
+          <span class="category-stat-amount">¥${s.amount.toFixed(2)}</span>
+          <span class="category-stat-percentage">${s.percentage.toFixed(1)}%</span>
+          <span class="category-stat-count">${s.count}笔</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderCharts(categoryStats) {
+  if (!categoryStats || categoryStats.length === 0) {
+    if (pieChart) { pieChart.destroy(); pieChart = null; }
+    if (barChart) { barChart.destroy(); barChart = null; }
+    return;
+  }
+
+  const labels = categoryStats.map(s => s.category);
+  const data = categoryStats.map(s => s.amount);
+  const colors = categoryStats.map(s => CATEGORY_COLORS[s.category] || '#ccc');
+  const counts = categoryStats.map(s => s.count);
+
+  const pieCtx = document.getElementById('pieChart').getContext('2d');
+  if (pieChart) pieChart.destroy();
+  pieChart = new Chart(pieCtx, {
+    type: 'doughnut',
+    data: {
+      labels: labels,
+      datasets: [{
+        data: data,
+        backgroundColor: colors,
+        borderWidth: 2,
+        borderColor: '#fff'
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: {
+            padding: 15,
+            usePointStyle: true,
+            font: { size: 12 }
+          }
+        },
+        tooltip: {
+          callbacks: {
+            label: function(context) {
+              const value = context.parsed;
+              const total = context.dataset.data.reduce((a, b) => a + b, 0);
+              const percentage = ((value / total) * 100).toFixed(1);
+              return `${context.label}: ¥${value.toFixed(2)} (${percentage}%)`;
+            }
+          }
+        }
+      }
+    }
+  });
+
+  const barCtx = document.getElementById('barChart').getContext('2d');
+  if (barChart) barChart.destroy();
+  barChart = new Chart(barCtx, {
+    type: 'bar',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: '金额 (¥)',
+        data: data,
+        backgroundColor: colors.map(c => c + 'cc'),
+        borderColor: colors,
+        borderWidth: 2,
+        borderRadius: 8
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      plugins: {
+        legend: {
+          display: false
+        },
+        tooltip: {
+          callbacks: {
+            afterLabel: function(context) {
+              const idx = context.dataIndex;
+              return `笔数: ${counts[idx]}笔`;
+            }
+          }
+        }
+      },
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: {
+            callback: function(value) {
+              return '¥' + value;
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
 document.getElementById('expenseForm').addEventListener('submit', async (e) => {
   e.preventDefault();
 
   const description = document.getElementById('expenseDesc').value.trim();
   const amount = parseFloat(document.getElementById('expenseAmount').value);
   const payerId = document.getElementById('expensePayer').value;
+  const category = document.getElementById('expenseCategory').value;
 
   if (!description || isNaN(amount) || amount <= 0 || !payerId) {
     showToast('请填写完整信息', 'error');
@@ -200,7 +358,8 @@ document.getElementById('expenseForm').addEventListener('submit', async (e) => {
       body: JSON.stringify({
         memberId: payerId,
         description,
-        amount
+        amount,
+        category
       })
     });
 
@@ -314,6 +473,7 @@ window.addEventListener('click', (e) => {
 });
 
 let ocrItems = [];
+let ocrMerchantName = '';
 
 function showOcrModal() {
   const modal = document.getElementById('ocrModal');
@@ -383,10 +543,12 @@ async function performOcr(imageData) {
       return;
     }
 
+    ocrMerchantName = data.merchant || '';
     ocrItems = data.items.map(item => ({
       description: item.description,
       amount: item.amount,
-      selected: true
+      selected: true,
+      category: guessCategory(item.description, data.merchant)
     }));
 
     renderOcrResults(data);
@@ -407,7 +569,9 @@ function renderOcrResults(data) {
   document.getElementById('ocrDate').textContent = data.date || '';
 
   const itemsList = document.getElementById('ocrItemsList');
-  itemsList.innerHTML = ocrItems.map((item, index) => `
+  itemsList.innerHTML = ocrItems.map((item, index) => {
+    const catColor = CATEGORY_COLORS[item.category] || '#ccc';
+    return `
     <div class="ocr-item" data-index="${index}">
       <label class="ocr-item-checkbox">
         <input type="checkbox" ${item.selected ? 'checked' : ''} onchange="toggleOcrItem(${index})">
@@ -415,12 +579,21 @@ function renderOcrResults(data) {
       <div class="ocr-item-info">
         <input type="text" class="ocr-item-desc" value="${escapeHtml(item.description)}" onchange="updateOcrItemDesc(${index}, this.value)">
       </div>
+      <div class="ocr-item-category">
+        <select class="ocr-item-category-select" onchange="updateOcrItemCategory(${index}, this.value)">
+          ${CATEGORIES.map(cat => `
+            <option value="${cat}" ${item.category === cat ? 'selected' : ''}>
+              ${CATEGORY_ICONS[cat]} ${cat}
+            </option>
+          `).join('')}
+        </select>
+      </div>
       <div class="ocr-item-amount">
         <span class="currency">¥</span>
         <input type="number" class="ocr-item-amount-input" step="0.01" min="0.01" value="${item.amount.toFixed(2)}" onchange="updateOcrItemAmount(${index}, this.value)">
       </div>
     </div>
-  `).join('');
+  `}).join('');
 
   updateOcrTotal();
 }
@@ -442,10 +615,41 @@ function updateOcrItemAmount(index, value) {
   }
 }
 
+function updateOcrItemCategory(index, value) {
+  if (CATEGORIES.includes(value)) {
+    ocrItems[index].category = value;
+  }
+}
+
 function updateOcrTotal() {
   const selectedItems = ocrItems.filter(item => item.selected);
   const total = selectedItems.reduce((sum, item) => sum + item.amount, 0);
   document.getElementById('ocrTotalAmount').textContent = total.toFixed(2);
+}
+
+function guessCategory(description, merchant) {
+  const desc = description.toLowerCase();
+  const merchantLower = (merchant || '').toLowerCase();
+
+  const drinkKeywords = ['可乐', '雪碧', '啤酒', '酒', '奶茶', '咖啡', '茶', '饮料', '果汁', '矿泉水', '牛奶', '水'];
+  const dessertKeywords = ['蛋糕', '冰淇淋', '麦旋风', '蛋挞', '派', '布丁', '甜品', '饼干', '巧克力', '糖果', '薯片', '瓜子', '坚果', '麦芬'];
+  const foodKeywords = ['饭', '面', '肉', '菜', '堡', '卷', '翅', '腿', '鸡', '牛', '鱼', '虾', '锅', '饺', '包', '馒头', '饼', '肠', '粉', '米', '锅底', '毛肚', '鸭肠', '金针', '土豆', '宽粉', '腰子', '串', '花生', '毛豆'];
+  const serviceKeywords = ['服务费', '小料', '茶位费', '配送费', '打包费'];
+
+  if (serviceKeywords.some(k => desc.includes(k))) return '服务费';
+  if (dessertKeywords.some(k => desc.includes(k))) return '甜品';
+  if (drinkKeywords.some(k => desc.includes(k))) return '酒水';
+  if (foodKeywords.some(k => desc.includes(k))) return '餐饮';
+
+  if (merchantLower.includes('茶') || merchantLower.includes('星巴克') || merchantLower.includes('咖啡')) {
+    if (drinkKeywords.some(k => desc.includes(k)) || dessertKeywords.some(k => desc.includes(k))) {
+      return drinkKeywords.some(k => desc.includes(k)) ? '酒水' : '甜品';
+    }
+    return '酒水';
+  }
+  if (merchantLower.includes('超市') || merchantLower.includes('便利店')) return '其他';
+
+  return '餐饮';
 }
 
 async function addOcrItemsToExpenses() {
@@ -464,13 +668,15 @@ async function addOcrItemsToExpenses() {
 
   try {
     for (const item of selectedItems) {
+      const category = item.category || guessCategory(item.description, ocrMerchantName);
       const res = await fetch(`/api/dinners/${currentInviteCode}/expenses`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           memberId: payerId,
           description: item.description,
-          amount: item.amount
+          amount: item.amount,
+          category: category
         })
       });
 
@@ -490,6 +696,21 @@ async function addOcrItemsToExpenses() {
   }
 }
 
+function initCategoryFilter() {
+  const filterTags = document.querySelectorAll('#categoryFilter .filter-tag');
+  filterTags.forEach(tag => {
+    tag.addEventListener('click', () => {
+      const category = tag.dataset.category;
+      currentCategoryFilter = category;
+      
+      filterTags.forEach(t => t.classList.remove('active'));
+      tag.classList.add('active');
+      
+      renderExpenses();
+    });
+  });
+}
+
 window.addEventListener('click', (e) => {
   const ocrModal = document.getElementById('ocrModal');
   if (e.target === ocrModal) {
@@ -500,3 +721,4 @@ window.addEventListener('click', (e) => {
 document.getElementById('ocrFileInput').addEventListener('change', handleOcrFileSelect);
 
 loadDinner();
+initCategoryFilter();

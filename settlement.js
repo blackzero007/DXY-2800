@@ -1,13 +1,17 @@
+const CATEGORIES = ['餐饮', '酒水', '甜品', '服务费', '其他'];
+
 function calculateSettlement(dinner) {
   const { members, expenses } = dinner;
   const memberCount = members.length;
 
   if (memberCount === 0) {
-    return { totalAmount: 0, perPerson: 0, balances: [], transfers: [] };
+    return { totalAmount: 0, perPerson: 0, balances: [], transfers: [], categoryStats: [] };
   }
 
   const totalAmount = expenses.reduce((sum, e) => sum + e.amount, 0);
   const perPerson = totalAmount / memberCount;
+
+  const categoryStats = calculateCategoryStats(expenses, totalAmount);
 
   const balances = members.map(member => {
     const paid = expenses
@@ -30,8 +34,44 @@ function calculateSettlement(dinner) {
     perPerson: parseFloat(perPerson.toFixed(2)),
     memberCount,
     balances,
-    transfers
+    transfers,
+    categoryStats
   };
+}
+
+function calculateCategoryStats(expenses, totalAmount) {
+  const stats = {};
+  
+  CATEGORIES.forEach(cat => {
+    stats[cat] = {
+      category: cat,
+      amount: 0,
+      count: 0,
+      percentage: 0
+    };
+  });
+
+  expenses.forEach(e => {
+    const cat = e.category || '其他';
+    if (stats[cat]) {
+      stats[cat].amount += e.amount;
+      stats[cat].count += 1;
+    }
+  });
+
+  const result = CATEGORIES.map(cat => {
+    const item = stats[cat];
+    return {
+      category: cat,
+      amount: parseFloat(item.amount.toFixed(2)),
+      count: item.count,
+      percentage: totalAmount > 0 ? parseFloat(((item.amount / totalAmount) * 100).toFixed(2)) : 0
+    };
+  }).filter(s => s.amount > 0 || s.count > 0);
+
+  result.sort((a, b) => b.amount - a.amount);
+
+  return result;
 }
 
 function calculateMinTransfers(balances) {

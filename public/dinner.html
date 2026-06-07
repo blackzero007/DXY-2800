@@ -44,6 +44,18 @@
               <input type="number" id="expenseAmount" step="0.01" min="0.01" placeholder="0.00" required>
             </div>
             <div class="form-group">
+              <label for="expenseCategory">分类</label>
+              <select id="expenseCategory">
+                <option value="餐饮">🍽️ 餐饮</option>
+                <option value="酒水">🍺 酒水</option>
+                <option value="甜品">🍰 甜品</option>
+                <option value="服务费">💁 服务费</option>
+                <option value="其他">📦 其他</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
               <label for="expensePayer">垫付人</label>
               <select id="expensePayer" required></select>
             </div>
@@ -53,6 +65,18 @@
             <button type="button" class="btn btn-ocr" onclick="showOcrModal()">📷 拍照/上传小票</button>
           </div>
         </form>
+
+        <div class="filter-section">
+          <span class="filter-label">按分类筛选:</span>
+          <div class="filter-tags" id="categoryFilter">
+            <span class="filter-tag active" data-category="all">全部</span>
+            <span class="filter-tag" data-category="餐饮">🍽️ 餐饮</span>
+            <span class="filter-tag" data-category="酒水">🍺 酒水</span>
+            <span class="filter-tag" data-category="甜品">🍰 甜品</span>
+            <span class="filter-tag" data-category="服务费">💁 服务费</span>
+            <span class="filter-tag" data-category="其他">📦 其他</span>
+          </div>
+        </div>
 
         <div id="expenseList" class="expense-list">
           <p class="empty">暂无支出记录</p>
@@ -74,6 +98,25 @@
             <span class="label">转账次数</span>
             <span class="value"><span id="transferCount">0</span> 次</span>
           </div>
+        </div>
+
+        <h3>📈 消费分类统计</h3>
+        <div class="charts-container">
+          <div class="chart-box">
+            <h4>金额占比</h4>
+            <div class="chart-wrapper">
+              <canvas id="pieChart"></canvas>
+            </div>
+          </div>
+          <div class="chart-box">
+            <h4>分类分布</h4>
+            <div class="chart-wrapper">
+              <canvas id="barChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div id="categoryStatsList" class="category-stats">
         </div>
 
         <h3>个人明细</h3>
@@ -145,6 +188,7 @@
     </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="/dinner.js"></script>
 </body>
 </html>

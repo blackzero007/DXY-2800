@@ -100,7 +100,7 @@ app.post('/api/dinners/:inviteCode/join', (req, res) => {
 app.post('/api/dinners/:inviteCode/expenses', (req, res) => {
   try {
     const { inviteCode } = req.params;
-    const { memberId, description, amount } = req.body;
+    const { memberId, description, amount, category } = req.body;
 
     if (!memberId || !description || amount === undefined || amount === null) {
       return res.status(400).json({ error: '成员ID、描述和金额不能为空' });
@@ -115,7 +115,8 @@ app.post('/api/dinners/:inviteCode/expenses', (req, res) => {
       inviteCode.toUpperCase(),
       memberId,
       description.trim(),
-      numAmount
+      numAmount,
+      category
     );
 
     if (!expense) {

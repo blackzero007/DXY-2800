@@ -93,7 +93,9 @@ function joinDinner(inviteCode, memberName) {
   return { dinner, member, isNew: true };
 }
 
-function addExpense(inviteCode, memberId, description, amount) {
+const CATEGORIES = ['餐饮', '酒水', '甜品', '服务费', '其他'];
+
+function addExpense(inviteCode, memberId, description, amount, category) {
   const dinners = readDinners();
   const dinner = dinners[inviteCode];
   if (!dinner) {
@@ -105,12 +107,15 @@ function addExpense(inviteCode, memberId, description, amount) {
     return null;
   }
 
+  const validCategory = CATEGORIES.includes(category) ? category : '其他';
+
   const expense = {
     id: 'expense_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
     memberId,
     memberName: member.name,
     description,
     amount: parseFloat(amount),
+    category: validCategory,
     createdAt: new Date().toISOString()
   };
 
