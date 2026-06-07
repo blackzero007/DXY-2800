@@ -79,6 +79,7 @@ function createActivity(type, name, creatorName, extraFields = {}) {
     type: type || 'dinner',
     name,
     createdAt: new Date().toISOString(),
+    archived: false,
     members: [
       {
         id: 'member_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
@@ -131,7 +132,139 @@ function getActivity(inviteCode) {
     activity.days = [];
   }
 
+  if (activity.archived === undefined) {
+    activity.archived = false;
+  }
+
   return activity;
+}
+
+function getUserActivities(memberId) {
+  const activities = readActivities();
+  const userActivities = [];
+
+  for (const [code, activity] of Object.entries(activities)) {
+    const isMember = activity.members && activity.members.some(m => m.id === memberId);
+    if (isMember) {
+      const activityType = getActivityType(activity.type);
+      const totalAmount = activity.expenses
+        ? activity.expenses.reduce((sum, e) => sum + e.amount, 0)
+        : 0;
+      const userPaid = activity.expenses
+        ? activity.expenses.filter(e => e.memberId === memberId).reduce((sum, e) => sum + e.amount, 0)
+        : 0;
+
+      userActivities.push({
+        inviteCode: activity.inviteCode,
+        type: activity.type,
+        typeName: activityType.name,
+        typeIcon: activityType.icon,
+        themeColor: activityType.themeColor,
+        gradient: activityType.gradient,
+        name: activity.name,
+        createdAt: activity.createdAt,
+        archived: activity.archived || false,
+        memberCount: activity.members ? activity.members.length : 0,
+        expenseCount: activity.expenses ? activity.expenses.length : 0,
+        totalAmount: totalAmount,
+        userPaid: userPaid,
+        extraFields: activity.extraFields || {}
+      });
+    }
+  }
+
+  return userActivities.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
+function archiveActivity(inviteCode) {
+  const activities = readActivities();
+  const activity = activities[inviteCode.toUpperCase()];
+  if (!activity) return false;
+
+  activity.archived = true;
+  activity.archivedAt = new Date().toISOString();
+  writeActivities(activities);
+  return true;
+}
+
+function unarchiveActivity(inviteCode) {
+  const activities = readActivities();
+  const activity = activities[inviteCode.toUpperCase()];
+  if (!activity) return false;
+
+  activity.archived = false;
+  delete activity.archivedAt;
+  writeActivities(activities);
+  return true;
+}
+
+function batchArchiveActivities(inviteCodes) {
+  const activities = readActivities();
+  let count = 0;
+
+  inviteCodes.forEach(code => {
+    const activity = activities[code.toUpperCase()];
+    if (activity) {
+      activity.archived = true;
+      activity.archivedAt = new Date().toISOString();
+      count++;
+    }
+  });
+
+  if (count > 0) {
+    writeActivities(activities);
+  }
+  return count;
+}
+
+function batchDeleteActivities(inviteCodes) {
+  const activities = readActivities();
+  let count = 0;
+
+  inviteCodes.forEach(code => {
+    if (activities[code.toUpperCase()]) {
+      delete activities[code.toUpperCase()];
+      count++;
+    }
+  });
+
+  if (count > 0) {
+    writeActivities(activities);
+  }
+  return count;
+}
+
+function getBatchActivities(inviteCodes) {
+  const activities = readActivities();
+  const result = [];
+
+  inviteCodes.forEach(code => {
+    const activity = activities[code.toUpperCase()];
+    if (activity) {
+      const activityType = getActivityType(activity.type);
+      const totalAmount = activity.expenses
+        ? activity.expenses.reduce((sum, e) => sum + e.amount, 0)
+        : 0;
+
+      result.push({
+        inviteCode: activity.inviteCode,
+        type: activity.type,
+        typeName: activityType.name,
+        typeIcon: activityType.icon,
+        themeColor: activityType.themeColor,
+        gradient: activityType.gradient,
+        name: activity.name,
+        createdAt: activity.createdAt,
+        archived: activity.archived || false,
+        memberCount: activity.members ? activity.members.length : 0,
+        expenseCount: activity.expenses ? activity.expenses.length : 0,
+        totalAmount: totalAmount,
+        extraFields: activity.extraFields || {}
+      });
+    }
+  });
+
+  return result.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }
 
 function joinActivity(inviteCode, memberName) {
@@ -336,6 +469,12 @@ module.exports = {
   addDay,
   deleteDay,
   updateMemberRatio,
+  getUserActivities,
+  archiveActivity,
+  unarchiveActivity,
+  batchArchiveActivities,
+  batchDeleteActivities,
+  getBatchActivities,
   createDinner: (name, creatorName) => createActivity('dinner', name, creatorName),
   getDinner: getActivity,
   joinDinner: joinActivity

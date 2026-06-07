@@ -17,6 +17,15 @@
         <button class="btn-copy" onclick="copyInviteCode()" title="复制邀请码">📋</button>
         <button class="btn-qr" onclick="showQrCode()" title="分享二维码">📱</button>
       </div>
+      <div id="archivedStatus" class="archived-status" style="display:none;">
+        <span class="archived-icon">📦</span>
+        <span>已归档</span>
+        <button class="btn-unarchive-small" onclick="toggleArchive()">取消归档</button>
+      </div>
+      <div id="activeStatus" class="active-status" style="display:none;">
+        <button class="btn-archive-small" onclick="toggleArchive()">📦 归档活动</button>
+        <a href="/history.html" class="btn-history-small">📋 历史记录</a>
+      </div>
       <div id="activityInfo" class="activity-info"></div>
     </header>
 

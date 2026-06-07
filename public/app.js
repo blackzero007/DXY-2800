@@ -21,6 +21,36 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
+function addToActivityHistory(inviteCode) {
+  try {
+    let history = JSON.parse(localStorage.getItem('activityHistory') || '[]');
+    if (!history.includes(inviteCode)) {
+      history.unshift(inviteCode);
+      localStorage.setItem('activityHistory', JSON.stringify(history));
+    }
+  } catch (e) {
+    console.error('保存活动历史失败:', e);
+  }
+}
+
+function getActivityHistory() {
+  try {
+    return JSON.parse(localStorage.getItem('activityHistory') || '[]');
+  } catch (e) {
+    return [];
+  }
+}
+
+function removeFromActivityHistory(inviteCode) {
+  try {
+    let history = JSON.parse(localStorage.getItem('activityHistory') || '[]');
+    history = history.filter(code => code !== inviteCode);
+    localStorage.setItem('activityHistory', JSON.stringify(history));
+  } catch (e) {
+    console.error('移除活动历史失败:', e);
+  }
+}
+
 async function loadActivityTypes() {
   try {
     const res = await fetch('/api/activity-types');
@@ -157,6 +187,7 @@ async function autoJoinActivity(inviteCode, memberName) {
 
     localStorage.setItem('memberId', data.member.id);
     localStorage.setItem('memberName', data.member.name);
+    addToActivityHistory(inviteCode);
 
     if (scanNotice) {
       scanNotice.className = 'scan-notice success';
@@ -265,6 +296,7 @@ document.getElementById('createForm').addEventListener('submit', async (e) => {
     const member = data.members[0];
     localStorage.setItem('memberId', member.id);
     localStorage.setItem('memberName', member.name);
+    addToActivityHistory(data.inviteCode);
 
     showToast('活动创建成功！', 'success');
     setTimeout(() => {
@@ -308,6 +340,7 @@ document.getElementById('joinForm').addEventListener('submit', async (e) => {
 
     localStorage.setItem('memberId', data.member.id);
     localStorage.setItem('memberName', data.member.name);
+    addToActivityHistory(inviteCode);
 
     showToast(data.isNew ? '加入成功！' : '欢迎回来！', 'success');
     setTimeout(() => {

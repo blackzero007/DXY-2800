@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>历史记录 - 多场景AA制分账工具</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="container">
+    <header class="detail-header">
+      <button class="btn-back" onclick="goBack()">← 返回</button>
+      <h1>📋 历史活动记录</h1>
+      <p class="subtitle">查看和管理你参与过的所有活动</p>
+    </header>
+
+    <div class="detail-content">
+      <div class="card history-filter-card">
+        <div class="card-header">
+          <h2>🔍 搜索筛选</h2>
+          <span class="history-count">共 <span id="activityCount">0</span> 条记录</span>
+        </div>
+
+        <div class="filter-grid">
+          <div class="form-group">
+            <label for="searchName">活动名称</label>
+            <input type="text" id="searchName" placeholder="输入名称搜索...">
+          </div>
+
+          <div class="form-group">
+            <label for="activityTypeFilter">活动类型</label>
+            <select id="activityTypeFilter">
+              <option value="all">全部类型</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="statusFilter">状态</label>
+            <select id="statusFilter">
+              <option value="all">全部状态</option>
+              <option value="active">进行中</option>
+              <option value="archived">已归档</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="startDate">开始日期</label>
+            <input type="date" id="startDate">
+          </div>
+
+          <div class="form-group">
+            <label for="endDate">结束日期</label>
+            <input type="date" id="endDate">
+          </div>
+
+          <div class="form-group">
+            <label for="minAmount">最低金额 (¥)</label>
+            <input type="number" id="minAmount" min="0" step="0.01" placeholder="0.00">
+          </div>
+
+          <div class="form-group">
+            <label for="maxAmount">最高金额 (¥)</label>
+            <input type="number" id="maxAmount" min="0" step="0.01" placeholder="不限">
+          </div>
+
+          <div class="form-group">
+            <label for="sortBy">排序方式</label>
+            <select id="sortBy">
+              <option value="createdAt_desc">创建时间 (最新)</option>
+              <option value="createdAt_asc">创建时间 (最早)</option>
+              <option value="name_asc">名称 (A-Z)</option>
+              <option value="name_desc">名称 (Z-A)</option>
+              <option value="totalAmount_desc">总金额 (高→低)</option>
+              <option value="totalAmount_asc">总金额 (低→高)</option>
+              <option value="memberCount_desc">人数 (多→少)</option>
+              <option value="memberCount_asc">人数 (少→多)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="filter-actions">
+          <button class="btn btn-secondary" onclick="resetFilters()">重置筛选</button>
+        </div>
+      </div>
+
+      <div class="card history-list-card">
+        <div class="card-header">
+          <div class="batch-actions">
+            <label class="select-all-label">
+              <input type="checkbox" id="selectAll" onchange="toggleSelectAll()">
+              <span>全选</span>
+            </label>
+            <span class="selected-count" id="selectedCount">已选 0 项</span>
+          </div>
+          <div class="batch-buttons">
+            <button class="btn btn-small btn-archive" onclick="batchArchive()" id="batchArchiveBtn" disabled>
+              📦 批量归档
+            </button>
+            <button class="btn btn-small btn-unarchive" onclick="batchUnarchive()" id="batchUnarchiveBtn" disabled>
+              📂 批量取消归档
+            </button>
+            <button class="btn btn-small btn-delete" onclick="batchDelete()" id="batchDeleteBtn" disabled>
+              🗑️ 批量删除
+            </button>
+          </div>
+        </div>
+
+        <div id="activityList" class="history-list">
+          <p class="empty">加载中...</p>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+  </div>
+
+  <script src="/history.js"></script>
+</body>
+</html>

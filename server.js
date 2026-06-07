@@ -329,6 +329,102 @@ app.put('/api/activities/:inviteCode/members/:memberId/ratio', (req, res) => {
   }
 });
 
+app.get('/api/user/activities', (req, res) => {
+  try {
+    const { memberId } = req.query;
+
+    if (!memberId) {
+      return res.status(400).json({ error: '缺少成员ID' });
+    }
+
+    const activities = store.getUserActivities(memberId);
+    res.json(activities);
+  } catch (err) {
+    console.error('获取用户活动列表失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.post('/api/activities/:inviteCode/archive', (req, res) => {
+  try {
+    const { inviteCode } = req.params;
+    const success = store.archiveActivity(inviteCode);
+
+    if (!success) {
+      return res.status(404).json({ error: '活动不存在' });
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error('归档活动失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.post('/api/activities/:inviteCode/unarchive', (req, res) => {
+  try {
+    const { inviteCode } = req.params;
+    const success = store.unarchiveActivity(inviteCode);
+
+    if (!success) {
+      return res.status(404).json({ error: '活动不存在' });
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error('取消归档活动失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.post('/api/activities/batch/archive', (req, res) => {
+  try {
+    const { inviteCodes } = req.body;
+
+    if (!Array.isArray(inviteCodes) || inviteCodes.length === 0) {
+      return res.status(400).json({ error: '请选择要归档的活动' });
+    }
+
+    const count = store.batchArchiveActivities(inviteCodes);
+    res.json({ success: true, count });
+  } catch (err) {
+    console.error('批量归档活动失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.post('/api/activities/batch/delete', (req, res) => {
+  try {
+    const { inviteCodes } = req.body;
+
+    if (!Array.isArray(inviteCodes) || inviteCodes.length === 0) {
+      return res.status(400).json({ error: '请选择要删除的活动' });
+    }
+
+    const count = store.batchDeleteActivities(inviteCodes);
+    res.json({ success: true, count });
+  } catch (err) {
+    console.error('批量删除活动失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.post('/api/activities/batch/get', (req, res) => {
+  try {
+    const { inviteCodes } = req.body;
+
+    if (!Array.isArray(inviteCodes)) {
+      return res.status(400).json({ error: '参数格式错误' });
+    }
+
+    const activities = store.getBatchActivities(inviteCodes);
+    res.json(activities);
+  } catch (err) {
+    console.error('批量获取活动失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
 app.post('/api/dinners', (req, res) => {
   try {
     const { name, creatorName } = req.body;

@@ -131,6 +131,14 @@ function renderActivity() {
   document.getElementById('reportPerPersonLabel').textContent = currentActivityType.perPersonLabel || '人均';
   document.getElementById('reportTitle').textContent = `${currentActivityType.icon} ${currentActivityType.name}结算报表`;
 
+  if (currentActivity.archived) {
+    document.getElementById('archivedStatus').style.display = 'flex';
+    document.getElementById('activeStatus').style.display = 'none';
+  } else {
+    document.getElementById('archivedStatus').style.display = 'none';
+    document.getElementById('activeStatus').style.display = 'flex';
+  }
+
   renderActivityInfo();
   normalizeExpensesCategories();
   renderMembers();
@@ -1395,6 +1403,42 @@ window.addEventListener('click', (e) => {
   if (e.target === addDayModal) closeAddDayModal();
   if (e.target === ratioModal) closeRatioModal();
 });
+
+async function toggleArchive() {
+  if (!currentActivity) return;
+
+  const isArchived = currentActivity.archived;
+  const action = isArchived ? '取消归档' : '归档';
+
+  if (!confirm(`确定要${action}这个活动吗？`)) return;
+
+  try {
+    const endpoint = isArchived ? 'unarchive' : 'archive';
+    const res = await fetch(`/api/activities/${currentInviteCode}/${endpoint}`, {
+      method: 'POST'
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      showToast(data.error || `${action}失败`, 'error');
+      return;
+    }
+
+    currentActivity.archived = !isArchived;
+    showToast(`${action}成功`, 'success');
+    
+    if (currentActivity.archived) {
+      document.getElementById('archivedStatus').style.display = 'flex';
+      document.getElementById('activeStatus').style.display = 'none';
+    } else {
+      document.getElementById('archivedStatus').style.display = 'none';
+      document.getElementById('activeStatus').style.display = 'flex';
+    }
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+}
 
 document.getElementById('ocrFileInput').addEventListener('change', handleOcrFileSelect);
 
