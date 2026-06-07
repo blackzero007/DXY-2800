@@ -358,9 +358,11 @@ function renderExpenses() {
     const category = e.category || '其他';
     const icon = CATEGORY_ICONS[category] || '📦';
     const day = dayMap[e.dayId];
+    const hasNotes = e.notes && (e.notes.invoiceNo || e.notes.location || e.notes.remark);
+    const hasHistory = e.editHistory && e.editHistory.length > 1;
     
     return `
-    <div class="expense-item">
+    <div class="expense-item" onclick="showExpenseDetail('${e.id}')" style="cursor: pointer;">
       <div class="expense-info">
         <div class="desc">
           <span class="expense-category-tag" style="background: ${CATEGORY_COLORS[category] || '#ccc'}20; color: ${CATEGORY_COLORS[category] || '#666'}">
@@ -368,11 +370,13 @@ function renderExpenses() {
           </span>
           ${escapeHtml(e.description)}
           ${day ? `<span class="expense-day-tag">📅 ${escapeHtml(day.name)}</span>` : ''}
+          ${hasNotes ? '<span class="expense-note-tag" title="有备注信息">📝</span>' : ''}
+          ${hasHistory ? '<span class="expense-history-tag" title="有修改历史">📜</span>' : ''}
         </div>
         <div class="meta">${escapeHtml(e.memberName)} · ${formatDate(e.createdAt)}</div>
       </div>
       <span class="expense-amount">¥${e.amount.toFixed(2)}</span>
-      <button class="expense-delete" onclick="deleteExpense('${e.id}')" title="删除">🗑️</button>
+      <button class="expense-delete" onclick="event.stopPropagation(); deleteExpense('${e.id}')" title="删除">🗑️</button>
     </div>
   `}).join('');
 }
@@ -646,6 +650,9 @@ document.getElementById('expenseForm').addEventListener('submit', async (e) => {
   const payerId = document.getElementById('expensePayer').value;
   const category = document.getElementById('expenseCategory').value;
   const dayId = document.getElementById('expenseDay').value || null;
+  const invoiceNo = document.getElementById('expenseInvoiceNo').value.trim();
+  const location = document.getElementById('expenseLocation').value.trim();
+  const remark = document.getElementById('expenseRemark').value.trim();
 
   if (!description || isNaN(amount) || amount <= 0 || !payerId) {
     showToast('请填写完整信息', 'error');
@@ -661,7 +668,12 @@ document.getElementById('expenseForm').addEventListener('submit', async (e) => {
         description,
         amount,
         category,
-        dayId
+        dayId,
+        notes: {
+          invoiceNo,
+          location,
+          remark
+        }
       })
     });
 
@@ -674,6 +686,9 @@ document.getElementById('expenseForm').addEventListener('submit', async (e) => {
 
     document.getElementById('expenseDesc').value = '';
     document.getElementById('expenseAmount').value = '';
+    document.getElementById('expenseInvoiceNo').value = '';
+    document.getElementById('expenseLocation').value = '';
+    document.getElementById('expenseRemark').value = '';
 
     showToast('支出已添加', 'success');
     loadActivity();
@@ -1408,6 +1423,8 @@ window.addEventListener('click', (e) => {
   const addDayModal = document.getElementById('addDayModal');
   const ratioModal = document.getElementById('ratioModal');
   const reminderModal = document.getElementById('reminderModal');
+  const expenseDetailModal = document.getElementById('expenseDetailModal');
+  const editExpenseModal = document.getElementById('editExpenseModal');
 
   if (e.target === qrModal) closeQrModal();
   if (e.target === ocrModal) closeOcrModal();
@@ -1415,6 +1432,8 @@ window.addEventListener('click', (e) => {
   if (e.target === addDayModal) closeAddDayModal();
   if (e.target === ratioModal) closeRatioModal();
   if (e.target === reminderModal) closeReminderModal();
+  if (e.target === expenseDetailModal) closeExpenseDetailModal();
+  if (e.target === editExpenseModal) closeEditExpenseModal();
 });
 
 async function toggleArchive() {
@@ -1731,5 +1750,298 @@ async function acknowledgeReminder() {
     console.error('确认提醒失败:', err);
   }
 }
+
+let currentExpenseId = null;
+
+async function showExpenseDetail(expenseId) {
+  currentExpenseId = expenseId;
+  
+  const modal = document.getElementById('expenseDetailModal');
+  const content = document.getElementById('expenseDetailContent');
+  
+  modal.style.display = 'flex';
+  content.innerHTML = '<p class="empty">加载中...</p>';
+  
+  try {
+    const res = await fetch(`/api/activities/${currentInviteCode}/expenses/${expenseId}`);
+    const expense = await res.json();
+    
+    if (!res.ok) {
+      content.innerHTML = '<p class="empty" style="color: #e74c3c;">加载失败</p>';
+      showToast(expense.error || '加载失败', 'error');
+      return;
+    }
+    
+    renderExpenseDetail(expense);
+  } catch (err) {
+    content.innerHTML = '<p class="empty" style="color: #e74c3c;">加载失败</p>';
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+}
+
+function renderExpenseDetail(expense) {
+  const content = document.getElementById('expenseDetailContent');
+  const category = expense.category || '其他';
+  const icon = CATEGORY_ICONS[category] || '📦';
+  const color = CATEGORY_COLORS[category] || '#ccc';
+  
+  const dayMap = {};
+  if (currentActivityType.supportsDays) {
+    (currentActivity.days || []).forEach(d => {
+      dayMap[d.id] = d;
+    });
+  }
+  const day = dayMap[expense.dayId];
+  
+  const notes = expense.notes || {};
+  const hasNotes = notes.invoiceNo || notes.location || notes.remark;
+  
+  const editHistory = expense.editHistory || [];
+  const historyHtml = renderEditHistory(editHistory);
+  
+  content.innerHTML = `
+    <div class="expense-detail-header">
+      <div class="expense-detail-amount">¥${expense.amount.toFixed(2)}</div>
+      <div class="expense-detail-desc">${escapeHtml(expense.description)}</div>
+      <div class="expense-detail-tags">
+        <span class="expense-category-tag" style="background: ${color}20; color: ${color}">
+          ${icon} ${escapeHtml(category)}
+        </span>
+        ${day ? `<span class="expense-day-tag">📅 ${escapeHtml(day.name)}</span>` : ''}
+      </div>
+    </div>
+    
+    <div class="expense-detail-info">
+      <div class="info-row">
+        <span class="info-label">垫付人</span>
+        <span class="info-value">${escapeHtml(expense.memberName)}</span>
+      </div>
+      <div class="info-row">
+        <span class="info-label">创建时间</span>
+        <span class="info-value">${formatDateTime(expense.createdAt)}</span>
+      </div>
+      <div class="info-row">
+        <span class="info-label">更新时间</span>
+        <span class="info-value">${formatDateTime(expense.updatedAt || expense.createdAt)}</span>
+      </div>
+    </div>
+    
+    ${hasNotes ? `
+      <div class="expense-detail-section">
+        <h4>📝 备注信息</h4>
+        <div class="notes-list">
+          ${notes.invoiceNo ? `<div class="note-item"><span class="note-label">发票号:</span> <span class="note-value">${escapeHtml(notes.invoiceNo)}</span></div>` : ''}
+          ${notes.location ? `<div class="note-item"><span class="note-label">消费地点:</span> <span class="note-value">${escapeHtml(notes.location)}</span></div>` : ''}
+          ${notes.remark ? `<div class="note-item"><span class="note-label">备注:</span> <span class="note-value">${escapeHtml(notes.remark)}</span></div>` : ''}
+        </div>
+      </div>
+    ` : ''}
+    
+    <div class="expense-detail-section">
+      <h4>📜 变更时间线 (${editHistory.length}条记录)</h4>
+      <div class="timeline">
+        ${historyHtml}
+      </div>
+    </div>
+  `;
+}
+
+function renderEditHistory(history) {
+  if (!history || history.length === 0) {
+    return '<p class="empty">暂无变更记录</p>';
+  }
+  
+  const sorted = [...history].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+  
+  return sorted.map((item, index) => {
+    const isCreate = item.action === 'create';
+    const actionText = isCreate ? '创建' : '修改';
+    const actionIcon = isCreate ? '➕' : '✏️';
+    
+    let changesHtml = '';
+    if (item.changes) {
+      const changes = [];
+      if (item.changes.description !== undefined) {
+        const oldVal = item.oldValues && item.oldValues.description ? item.oldValues.description : null;
+        const newVal = item.changes.description;
+        if (oldVal !== null) {
+          changes.push(`<div class="change-item"><span class="change-label">描述:</span> <span class="change-old">${escapeHtml(oldVal)}</span> → <span class="change-new">${escapeHtml(newVal)}</span></div>`);
+        } else {
+          changes.push(`<div class="change-item"><span class="change-label">描述:</span> <span class="change-new">${escapeHtml(newVal)}</span></div>`);
+        }
+      }
+      if (item.changes.amount !== undefined) {
+        const oldVal = item.oldValues && item.oldValues.amount !== undefined ? item.oldValues.amount : null;
+        const newVal = item.changes.amount;
+        if (oldVal !== null) {
+          changes.push(`<div class="change-item"><span class="change-label">金额:</span> <span class="change-old">¥${oldVal.toFixed(2)}</span> → <span class="change-new">¥${newVal.toFixed(2)}</span></div>`);
+        } else {
+          changes.push(`<div class="change-item"><span class="change-label">金额:</span> <span class="change-new">¥${newVal.toFixed(2)}</span></div>`);
+        }
+      }
+      if (item.changes.category !== undefined) {
+        const oldVal = item.oldValues && item.oldValues.category ? item.oldValues.category : null;
+        const newVal = item.changes.category;
+        if (oldVal !== null) {
+          changes.push(`<div class="change-item"><span class="change-label">分类:</span> <span class="change-old">${escapeHtml(oldVal)}</span> → <span class="change-new">${escapeHtml(newVal)}</span></div>`);
+        } else {
+          changes.push(`<div class="change-item"><span class="change-label">分类:</span> <span class="change-new">${escapeHtml(newVal)}</span></div>`);
+        }
+      }
+      if (item.changes.dayId !== undefined) {
+        const dayMap = {};
+        if (currentActivityType.supportsDays) {
+          (currentActivity.days || []).forEach(d => {
+            dayMap[d.id] = d;
+          });
+        }
+        const oldVal = item.oldValues && item.oldValues.dayId ? (dayMap[item.oldValues.dayId]?.name || '未分类') : '未分类';
+        const newVal = item.changes.dayId ? (dayMap[item.changes.dayId]?.name || '未分类') : '未分类';
+        changes.push(`<div class="change-item"><span class="change-label">所属日期:</span> <span class="change-old">${escapeHtml(oldVal)}</span> → <span class="change-new">${escapeHtml(newVal)}</span></div>`);
+      }
+      if (item.changes.notes !== undefined) {
+        const oldNotes = item.oldValues && item.oldValues.notes ? item.oldValues.notes : {};
+        const newNotes = item.changes.notes;
+        
+        if (oldNotes.invoiceNo !== newNotes.invoiceNo) {
+          changes.push(`<div class="change-item"><span class="change-label">发票号:</span> <span class="change-old">${escapeHtml(oldNotes.invoiceNo || '无')}</span> → <span class="change-new">${escapeHtml(newNotes.invoiceNo || '无')}</span></div>`);
+        }
+        if (oldNotes.location !== newNotes.location) {
+          changes.push(`<div class="change-item"><span class="change-label">消费地点:</span> <span class="change-old">${escapeHtml(oldNotes.location || '无')}</span> → <span class="change-new">${escapeHtml(newNotes.location || '无')}</span></div>`);
+        }
+        if (oldNotes.remark !== newNotes.remark) {
+          changes.push(`<div class="change-item"><span class="change-label">备注:</span> <span class="change-old">${escapeHtml(oldNotes.remark || '无')}</span> → <span class="change-new">${escapeHtml(newNotes.remark || '无')}</span></div>`);
+        }
+      }
+      changesHtml = changes.join('');
+    }
+    
+    return `
+      <div class="timeline-item ${index === 0 ? 'latest' : ''}">
+        <div class="timeline-dot">${actionIcon}</div>
+        <div class="timeline-content">
+          <div class="timeline-header">
+            <span class="timeline-action">${actionText}</span>
+            <span class="timeline-time">${formatDateTime(item.timestamp)}</span>
+          </div>
+          <div class="timeline-user">操作人: ${escapeHtml(item.memberName)}</div>
+          ${changesHtml ? `<div class="timeline-changes">${changesHtml}</div>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function formatDateTime(dateStr) {
+  const date = new Date(dateStr);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}:${String(date.getSeconds()).padStart(2, '0')}`;
+}
+
+function closeExpenseDetailModal() {
+  document.getElementById('expenseDetailModal').style.display = 'none';
+  currentExpenseId = null;
+}
+
+function showEditExpenseModal() {
+  if (!currentExpenseId) return;
+  
+  const expense = currentActivity.expenses.find(e => e.id === currentExpenseId);
+  if (!expense) return;
+  
+  closeExpenseDetailModal();
+  
+  const modal = document.getElementById('editExpenseModal');
+  modal.style.display = 'flex';
+  
+  document.getElementById('editExpenseDesc').value = expense.description;
+  document.getElementById('editExpenseAmount').value = expense.amount;
+  document.getElementById('editExpenseCategory').value = expense.category || '其他';
+  
+  if (currentActivityType.supportsDays) {
+    document.getElementById('editDaySelectGroup').style.display = 'block';
+    populateEditDaySelect();
+    document.getElementById('editExpenseDay').value = expense.dayId || '';
+  } else {
+    document.getElementById('editDaySelectGroup').style.display = 'none';
+  }
+  
+  const notes = expense.notes || {};
+  document.getElementById('editExpenseInvoiceNo').value = notes.invoiceNo || '';
+  document.getElementById('editExpenseLocation').value = notes.location || '';
+  document.getElementById('editExpenseRemark').value = notes.remark || '';
+}
+
+function populateEditDaySelect() {
+  const select = document.getElementById('editExpenseDay');
+  const days = currentActivity.days || [];
+  
+  const options = ['<option value="">不分类</option>'];
+  days.forEach(day => {
+    options.push(`<option value="${day.id}">${escapeHtml(day.name)}</option>`);
+  });
+  
+  select.innerHTML = options.join('');
+}
+
+function closeEditExpenseModal() {
+  document.getElementById('editExpenseModal').style.display = 'none';
+}
+
+document.getElementById('editExpenseForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  
+  if (!currentExpenseId) return;
+  
+  const description = document.getElementById('editExpenseDesc').value.trim();
+  const amount = parseFloat(document.getElementById('editExpenseAmount').value);
+  const category = document.getElementById('editExpenseCategory').value;
+  const dayId = document.getElementById('editExpenseDay').value || null;
+  const invoiceNo = document.getElementById('editExpenseInvoiceNo').value.trim();
+  const location = document.getElementById('editExpenseLocation').value.trim();
+  const remark = document.getElementById('editExpenseRemark').value.trim();
+  
+  if (!description || isNaN(amount) || amount <= 0) {
+    showToast('请填写完整信息', 'error');
+    return;
+  }
+  
+  try {
+    const res = await fetch(`/api/activities/${currentInviteCode}/expenses/${currentExpenseId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        memberId,
+        description,
+        amount,
+        category,
+        dayId,
+        notes: {
+          invoiceNo,
+          location,
+          remark
+        }
+      })
+    });
+    
+    const data = await res.json();
+    
+    if (!res.ok) {
+      showToast(data.error || '更新失败', 'error');
+      return;
+    }
+    
+    showToast('修改已保存', 'success');
+    closeEditExpenseModal();
+    loadActivity();
+    
+    setTimeout(() => {
+      showExpenseDetail(currentExpenseId);
+    }, 300);
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+});
 
 loadActivity();

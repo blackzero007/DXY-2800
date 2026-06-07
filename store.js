@@ -124,6 +124,31 @@ function getActivity(inviteCode) {
       if (!e.category || !categories.includes(e.category)) {
         e.category = categories[categories.length - 1] || '其他';
       }
+      if (!e.notes) {
+        e.notes = {
+          invoiceNo: '',
+          location: '',
+          remark: ''
+        };
+      }
+      if (!e.updatedAt) {
+        e.updatedAt = e.createdAt;
+      }
+      if (!e.editHistory) {
+        e.editHistory = [
+          {
+            action: 'create',
+            memberId: e.memberId,
+            memberName: e.memberName,
+            timestamp: e.createdAt,
+            changes: {
+              description: e.description,
+              amount: e.amount,
+              category: e.category
+            }
+          }
+        ];
+      }
     });
   }
 
@@ -311,7 +336,7 @@ function joinActivity(inviteCode, memberName) {
   return { activity, member, isNew: true };
 }
 
-function addExpense(inviteCode, memberId, description, amount, category, dayId = null) {
+function addExpense(inviteCode, memberId, description, amount, category, dayId = null, notes = {}) {
   const activities = readActivities();
   const activity = activities[inviteCode];
   if (!activity) {
@@ -335,7 +360,26 @@ function addExpense(inviteCode, memberId, description, amount, category, dayId =
     amount: parseFloat(amount),
     category: validCategory,
     dayId: dayId || null,
-    createdAt: new Date().toISOString()
+    notes: {
+      invoiceNo: notes.invoiceNo || '',
+      location: notes.location || '',
+      remark: notes.remark || ''
+    },
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    editHistory: [
+      {
+        action: 'create',
+        memberId,
+        memberName: member.name,
+        timestamp: new Date().toISOString(),
+        changes: {
+          description,
+          amount: parseFloat(amount),
+          category: validCategory
+        }
+      }
+    ]
   };
 
   activity.expenses.push(expense);
@@ -359,6 +403,112 @@ function deleteExpense(inviteCode, expenseId) {
 
   writeActivities(activities);
   return true;
+}
+
+function updateExpense(inviteCode, expenseId, updates, editorMemberId) {
+  const activities = readActivities();
+  const activity = activities[inviteCode];
+  if (!activity) {
+    return null;
+  }
+
+  const expense = activity.expenses.find(e => e.id === expenseId);
+  if (!expense) {
+    return null;
+  }
+
+  const editor = activity.members.find(m => m.id === editorMemberId);
+  if (!editor) {
+    return null;
+  }
+
+  const activityType = getActivityType(activity.type);
+  const categories = activityType.categories;
+
+  const changes = {};
+  const oldValues = {};
+
+  if (updates.description !== undefined && updates.description !== expense.description) {
+    oldValues.description = expense.description;
+    changes.description = updates.description.trim();
+    expense.description = updates.description.trim();
+  }
+
+  if (updates.amount !== undefined && parseFloat(updates.amount) !== expense.amount) {
+    const newAmount = parseFloat(updates.amount);
+    if (!isNaN(newAmount) && newAmount > 0) {
+      oldValues.amount = expense.amount;
+      changes.amount = newAmount;
+      expense.amount = newAmount;
+    }
+  }
+
+  if (updates.category !== undefined && updates.category !== expense.category) {
+    const validCategory = categories.includes(updates.category) 
+      ? updates.category 
+      : (categories[categories.length - 1] || '其他');
+    if (validCategory !== expense.category) {
+      oldValues.category = expense.category;
+      changes.category = validCategory;
+      expense.category = validCategory;
+    }
+  }
+
+  if (updates.dayId !== undefined && updates.dayId !== expense.dayId) {
+    oldValues.dayId = expense.dayId;
+    changes.dayId = updates.dayId || null;
+    expense.dayId = updates.dayId || null;
+  }
+
+  if (updates.notes !== undefined) {
+    const oldNotes = expense.notes || { invoiceNo: '', location: '', remark: '' };
+    const newNotes = {
+      invoiceNo: updates.notes.invoiceNo !== undefined ? updates.notes.invoiceNo : oldNotes.invoiceNo,
+      location: updates.notes.location !== undefined ? updates.notes.location : oldNotes.location,
+      remark: updates.notes.remark !== undefined ? updates.notes.remark : oldNotes.remark
+    };
+    
+    const notesChanged = 
+      oldNotes.invoiceNo !== newNotes.invoiceNo ||
+      oldNotes.location !== newNotes.location ||
+      oldNotes.remark !== newNotes.remark;
+    
+    if (notesChanged) {
+      oldValues.notes = { ...oldNotes };
+      changes.notes = { ...newNotes };
+      expense.notes = newNotes;
+    }
+  }
+
+  if (Object.keys(changes).length === 0) {
+    return expense;
+  }
+
+  expense.updatedAt = new Date().toISOString();
+
+  if (!expense.editHistory) {
+    expense.editHistory = [];
+  }
+
+  expense.editHistory.push({
+    action: 'update',
+    memberId: editorMemberId,
+    memberName: editor.name,
+    timestamp: new Date().toISOString(),
+    oldValues,
+    changes
+  });
+
+  writeActivities(activities);
+  return expense;
+}
+
+function getExpenseById(inviteCode, expenseId) {
+  const activity = getActivity(inviteCode);
+  if (!activity) return null;
+  
+  const expense = activity.expenses.find(e => e.id === expenseId);
+  return expense || null;
 }
 
 function confirmTransfer(inviteCode, transferKey, memberId, memberName) {
@@ -576,6 +726,8 @@ module.exports = {
   joinActivity,
   addExpense,
   deleteExpense,
+  updateExpense,
+  getExpenseById,
   confirmTransfer,
   unconfirmTransfer,
   addDay,
