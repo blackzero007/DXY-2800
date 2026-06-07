@@ -170,20 +170,168 @@ app.post('/api/ocr/receipt', (req, res) => {
       return res.status(400).json({ error: '请上传小票图片' });
     }
 
-    const mockResults = [
-      { description: '红烧肉', amount: 58.00 },
-      { description: '清蒸鲈鱼', amount: 78.00 },
-      { description: '宫保鸡丁', amount: 38.00 },
-      { description: '糖醋里脊', amount: 42.00 },
-      { description: '麻婆豆腐', amount: 28.00 },
-      { description: '米饭', amount: 10.00 },
-      { description: '可乐', amount: 12.00 },
-      { description: '果粒橙', amount: 15.00 },
+    const receiptTypes = [
+      {
+        name: '麦当劳',
+        items: [
+          { description: '巨无霸', amount: 28.00 },
+          { description: '麦辣鸡腿堡', amount: 22.00 },
+          { description: '薯条(中)', amount: 13.50 },
+          { description: '薯条(大)', amount: 16.50 },
+          { description: '可乐(中)', amount: 12.50 },
+          { description: '可乐(大)', amount: 15.50 },
+          { description: '麦旋风', amount: 11.00 },
+          { description: '香芋派', amount: 8.00 },
+          { description: '板烧鸡腿堡', amount: 25.00 },
+          { description: '麦乐鸡(5块)', amount: 13.00 },
+        ]
+      },
+      {
+        name: '肯德基',
+        items: [
+          { description: '香辣鸡腿堡', amount: 23.50 },
+          { description: '原味鸡(1块)', amount: 14.00 },
+          { description: '蛋挞', amount: 8.50 },
+          { description: '薯条(中)', amount: 12.00 },
+          { description: '百事可乐(中)', amount: 11.50 },
+          { description: '老北京鸡肉卷', amount: 19.50 },
+          { description: '新奥尔良烤翅', amount: 16.50 },
+          { description: '劲爆鸡米花', amount: 13.00 },
+        ]
+      },
+      {
+        name: '物美超市',
+        items: [
+          { description: '可口可乐330ml*6', amount: 15.80 },
+          { description: '农夫山泉550ml', amount: 2.00 },
+          { description: '乐事薯片原味', amount: 9.90 },
+          { description: '康师傅红烧牛肉面', amount: 5.50 },
+          { description: '三只松鼠坚果', amount: 29.90 },
+          { description: '伊利纯牛奶250ml*12', amount: 39.90 },
+          { description: '双汇火腿肠', amount: 12.50 },
+          { description: '洽洽香瓜子', amount: 8.80 },
+          { description: '奥利奥饼干', amount: 15.60 },
+          { description: '德芙巧克力', amount: 25.90 },
+          { description: '卫龙大面筋', amount: 6.50 },
+          { description: '旺仔牛奶', amount: 5.50 },
+        ]
+      },
+      {
+        name: '永辉超市',
+        items: [
+          { description: '东北大米5kg', amount: 39.90 },
+          { description: '金龙鱼大豆油', amount: 59.90 },
+          { description: '五花肉500g', amount: 32.80 },
+          { description: '鸡蛋10枚', amount: 12.80 },
+          { description: '土豆1kg', amount: 5.99 },
+          { description: '西红柿500g', amount: 6.80 },
+          { description: '黄瓜500g', amount: 4.50 },
+          { description: '苹果1kg', amount: 15.80 },
+          { description: '香蕉500g', amount: 8.90 },
+          { description: '生抽酱油', amount: 14.50 },
+          { description: '食用盐', amount: 3.50 },
+          { description: '白砂糖', amount: 8.80 },
+        ]
+      },
+      {
+        name: '喜茶',
+        items: [
+          { description: '多肉葡萄', amount: 29.00 },
+          { description: '芝芝莓莓', amount: 30.00 },
+          { description: '烤黑糖啵啵', amount: 25.00 },
+          { description: '芋泥波波奶茶', amount: 23.00 },
+          { description: '满杯红柚', amount: 26.00 },
+          { description: '轻芝士金凤茶王', amount: 28.00 },
+          { description: '波波冰', amount: 24.00 },
+          { description: '豆乳双拼', amount: 26.00 },
+        ]
+      },
+      {
+        name: '星巴克',
+        items: [
+          { description: '美式咖啡(中杯)', amount: 28.00 },
+          { description: '拿铁(中杯)', amount: 32.00 },
+          { description: '卡布奇诺(中杯)', amount: 32.00 },
+          { description: '摩卡(中杯)', amount: 35.00 },
+          { description: '焦糖玛奇朵(中杯)', amount: 36.00 },
+          { description: '星冰乐', amount: 38.00 },
+          { description: '抹茶拿铁(中杯)', amount: 35.00 },
+          { description: '牛肉芝士可颂', amount: 28.00 },
+          { description: '蓝莓麦芬', amount: 18.00 },
+        ]
+      },
+      {
+        name: '海底捞火锅',
+        items: [
+          { description: '番茄锅底', amount: 59.00 },
+          { description: '麻辣锅底', amount: 69.00 },
+          { description: '肥牛卷', amount: 48.00 },
+          { description: '羊肉卷', amount: 46.00 },
+          { description: '毛肚', amount: 42.00 },
+          { description: '虾滑', amount: 38.00 },
+          { description: '鸭肠', amount: 28.00 },
+          { description: '金针菇', amount: 12.00 },
+          { description: '土豆片', amount: 8.00 },
+          { description: '宽粉', amount: 10.00 },
+          { description: '酸梅汁', amount: 18.00 },
+          { description: '小料', amount: 10.00 },
+        ]
+      },
+      {
+        name: '烤串大排档',
+        items: [
+          { description: '羊肉串', amount: 6.00 },
+          { description: '牛肉串', amount: 8.00 },
+          { description: '烤鸡翅', amount: 10.00 },
+          { description: '烤茄子', amount: 12.00 },
+          { description: '烤韭菜', amount: 8.00 },
+          { description: '烤馒头', amount: 4.00 },
+          { description: '烤玉米', amount: 8.00 },
+          { description: '烤生蚝', amount: 15.00 },
+          { description: '啤酒', amount: 12.00 },
+          { description: '花生毛豆', amount: 18.00 },
+          { description: '烤腰子', amount: 18.00 },
+          { description: '烤肠', amount: 6.00 },
+        ]
+      },
+      {
+        name: '中式餐馆',
+        items: [
+          { description: '红烧肉', amount: 58.00 },
+          { description: '清蒸鲈鱼', amount: 78.00 },
+          { description: '宫保鸡丁', amount: 38.00 },
+          { description: '糖醋里脊', amount: 42.00 },
+          { description: '麻婆豆腐', amount: 28.00 },
+          { description: '鱼香肉丝', amount: 32.00 },
+          { description: '回锅肉', amount: 45.00 },
+          { description: '米饭', amount: 10.00 },
+          { description: '酸辣土豆丝', amount: 22.00 },
+          { description: '西红柿炒鸡蛋', amount: 26.00 },
+          { description: '可乐', amount: 12.00 },
+          { description: '果粒橙', amount: 15.00 },
+        ]
+      },
+      {
+        name: '便利店',
+        items: [
+          { description: '矿泉水', amount: 3.00 },
+          { description: '可乐', amount: 4.50 },
+          { description: '面包', amount: 8.50 },
+          { description: '关东煮', amount: 12.00 },
+          { description: '饭团', amount: 7.50 },
+          { description: '三明治', amount: 15.00 },
+          { description: '牛奶', amount: 6.50 },
+          { description: '咖啡', amount: 12.00 },
+          { description: '薯片', amount: 9.90 },
+          { description: '口香糖', amount: 3.50 },
+        ]
+      },
     ];
 
-    const itemCount = Math.floor(Math.random() * 4) + 3;
-    const shuffled = mockResults.sort(() => Math.random() - 0.5);
-    const items = shuffled.slice(0, itemCount);
+    const selectedType = receiptTypes[Math.floor(Math.random() * receiptTypes.length)];
+    const shuffled = [...selectedType.items].sort(() => Math.random() - 0.5);
+    const itemCount = Math.floor(Math.random() * 5) + 3;
+    const items = shuffled.slice(0, Math.min(itemCount, shuffled.length));
 
     const total = items.reduce((sum, item) => sum + item.amount, 0);
 
@@ -192,7 +340,7 @@ app.post('/api/ocr/receipt', (req, res) => {
         success: true,
         items: items,
         total: parseFloat(total.toFixed(2)),
-        merchant: '美味餐厅',
+        merchant: selectedType.name,
         date: new Date().toLocaleDateString('zh-CN')
       });
     }, 800 + Math.random() * 1000);
