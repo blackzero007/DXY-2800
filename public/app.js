@@ -7,6 +7,24 @@ function showToast(message, type = 'info') {
   }, 3000);
 }
 
+function getUrlParam(name) {
+  const params = new URLSearchParams(window.location.search);
+  return params.get(name);
+}
+
+function initFromUrl() {
+  const code = getUrlParam('code');
+  if (code && code.length === 6) {
+    document.getElementById('inviteCode').value = code.toUpperCase();
+    document.getElementById('joinName').focus();
+
+    const joinCard = document.querySelector('.card:nth-child(3)');
+    if (joinCard) {
+      joinCard.style.animation = 'pulse 2s ease-in-out';
+    }
+  }
+}
+
 document.getElementById('createForm').addEventListener('submit', async (e) => {
   e.preventDefault();
 
@@ -92,3 +110,5 @@ document.getElementById('joinForm').addEventListener('submit', async (e) => {
 document.getElementById('inviteCode').addEventListener('input', (e) => {
   e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
 });
+
+initFromUrl();

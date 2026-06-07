@@ -15,6 +15,7 @@
         <span class="label">邀请码:</span>
         <span id="inviteCodeDisplay" class="code">-</span>
         <button class="btn-copy" onclick="copyInviteCode()" title="复制邀请码">📋</button>
+        <button class="btn-qr" onclick="showQrCode()" title="分享二维码">📱</button>
       </div>
     </header>
 
@@ -85,6 +86,19 @@
     </div>
 
     <div id="toast" class="toast"></div>
+
+    <div id="qrModal" class="modal">
+      <div class="modal-content qr-modal">
+        <span class="modal-close" onclick="closeQrModal()">&times;</span>
+        <h3>📱 扫码加入聚餐</h3>
+        <p class="qr-tip">用手机扫描二维码，直接加入聚餐</p>
+        <div id="qrCodeImage" class="qr-code-image">
+          <p class="empty">加载中...</p>
+        </div>
+        <p class="qr-url" id="qrUrl"></p>
+        <button class="btn btn-primary" onclick="copyQrUrl()">复制邀请链接</button>
+      </div>
+    </div>
   </div>
 
   <script src="/dinner.js"></script>

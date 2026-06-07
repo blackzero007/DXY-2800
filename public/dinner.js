@@ -2,6 +2,7 @@ let currentDinner = null;
 let currentInviteCode = null;
 let memberId = localStorage.getItem('memberId');
 let memberName = localStorage.getItem('memberName');
+let currentQrUrl = '';
 
 function showToast(message, type = 'info') {
   const toast = document.getElementById('toast');
@@ -254,5 +255,55 @@ function formatDate(dateStr) {
 
   return `${date.getMonth() + 1}/${date.getDate()} ${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
+
+async function showQrCode() {
+  if (!currentInviteCode) return;
+
+  const modal = document.getElementById('qrModal');
+  const qrImage = document.getElementById('qrCodeImage');
+  const qrUrlEl = document.getElementById('qrUrl');
+
+  modal.style.display = 'flex';
+  qrImage.innerHTML = '<p class="empty">加载中...</p>';
+
+  try {
+    const res = await fetch(`/api/dinners/${currentInviteCode}/qrcode`);
+    const data = await res.json();
+
+    if (!res.ok) {
+      qrImage.innerHTML = '<p class="empty">加载失败</p>';
+      showToast(data.error || '生成二维码失败', 'error');
+      return;
+    }
+
+    currentQrUrl = data.inviteUrl;
+    qrImage.innerHTML = `<img src="${data.qrCode}" alt="邀请二维码">`;
+    qrUrlEl.textContent = data.inviteUrl;
+  } catch (err) {
+    qrImage.innerHTML = '<p class="empty">加载失败</p>';
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+}
+
+function closeQrModal() {
+  document.getElementById('qrModal').style.display = 'none';
+}
+
+function copyQrUrl() {
+  if (!currentQrUrl) return;
+  navigator.clipboard.writeText(currentQrUrl).then(() => {
+    showToast('邀请链接已复制', 'success');
+  }).catch(() => {
+    showToast('复制失败', 'error');
+  });
+}
+
+window.addEventListener('click', (e) => {
+  const modal = document.getElementById('qrModal');
+  if (e.target === modal) {
+    closeQrModal();
+  }
+});
 
 loadDinner();

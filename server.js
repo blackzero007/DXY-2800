@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const QRCode = require('qrcode');
 const store = require('./store');
 const { calculateSettlement } = require('./settlement');
 
@@ -40,6 +41,35 @@ app.get('/api/dinners/:inviteCode', (req, res) => {
   } catch (err) {
     console.error('获取聚餐信息失败:', err);
     res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.get('/api/dinners/:inviteCode/qrcode', async (req, res) => {
+  try {
+    const { inviteCode } = req.params;
+    const dinner = store.getDinner(inviteCode.toUpperCase());
+
+    if (!dinner) {
+      return res.status(404).json({ error: '聚餐不存在' });
+    }
+
+    const protocol = req.protocol;
+    const host = req.get('host');
+    const inviteUrl = `${protocol}://${host}/?code=${inviteCode.toUpperCase()}`;
+
+    const qrDataUrl = await QRCode.toDataURL(inviteUrl, {
+      width: 300,
+      margin: 2,
+      color: {
+        dark: '#333333',
+        light: '#ffffff'
+      }
+    });
+
+    res.json({ qrCode: qrDataUrl, inviteUrl });
+  } catch (err) {
+    console.error('生成二维码失败:', err);
+    res.status(500).json({ error: '生成二维码失败' });
   }
 });
 
