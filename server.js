@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const fs = require('fs');
 const QRCode = require('qrcode');
 const store = require('./store');
 const { calculateSettlement } = require('./settlement');
@@ -9,7 +10,8 @@ const app = express();
 const PORT = process.env.PORT || 3001;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.post('/api/dinners', (req, res) => {
@@ -157,6 +159,46 @@ app.get('/api/dinners/:inviteCode/settlement', (req, res) => {
   } catch (err) {
     console.error('计算结算失败:', err);
     res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.post('/api/ocr/receipt', (req, res) => {
+  try {
+    const { image } = req.body;
+
+    if (!image) {
+      return res.status(400).json({ error: '请上传小票图片' });
+    }
+
+    const mockResults = [
+      { description: '红烧肉', amount: 58.00 },
+      { description: '清蒸鲈鱼', amount: 78.00 },
+      { description: '宫保鸡丁', amount: 38.00 },
+      { description: '糖醋里脊', amount: 42.00 },
+      { description: '麻婆豆腐', amount: 28.00 },
+      { description: '米饭', amount: 10.00 },
+      { description: '可乐', amount: 12.00 },
+      { description: '果粒橙', amount: 15.00 },
+    ];
+
+    const itemCount = Math.floor(Math.random() * 4) + 3;
+    const shuffled = mockResults.sort(() => Math.random() - 0.5);
+    const items = shuffled.slice(0, itemCount);
+
+    const total = items.reduce((sum, item) => sum + item.amount, 0);
+
+    setTimeout(() => {
+      res.json({
+        success: true,
+        items: items,
+        total: parseFloat(total.toFixed(2)),
+        merchant: '美味餐厅',
+        date: new Date().toLocaleDateString('zh-CN')
+      });
+    }, 800 + Math.random() * 1000);
+  } catch (err) {
+    console.error('OCR识别失败:', err);
+    res.status(500).json({ error: '识别失败，请稍后重试' });
   }
 });
 

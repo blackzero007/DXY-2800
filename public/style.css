@@ -698,3 +698,281 @@ header h1 {
     box-shadow: 0 10px 40px rgba(102, 126, 234, 0.4);
   }
 }
+
+.form-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.form-actions .btn {
+  flex: 1;
+  margin-top: 0;
+}
+
+.btn-ocr {
+  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.btn-ocr:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(245, 87, 108, 0.4);
+}
+
+.ocr-modal {
+  max-width: 500px;
+  width: 90%;
+}
+
+.ocr-modal h3 {
+  font-size: 1.3rem;
+  margin-bottom: 8px;
+  color: #333;
+}
+
+.ocr-tip {
+  color: #888;
+  margin-bottom: 20px;
+  font-size: 0.9rem;
+}
+
+.ocr-upload-area {
+  border: 2px dashed #d0d0d0;
+  border-radius: 12px;
+  padding: 40px 20px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  background: #fafafa;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 15px;
+}
+
+.ocr-upload-area:hover {
+  border-color: #667eea;
+  background: #f0f4ff;
+}
+
+.upload-icon {
+  font-size: 3rem;
+  margin-bottom: 12px;
+}
+
+.upload-text {
+  font-size: 1.1rem;
+  font-weight: 500;
+  color: #333;
+  margin-bottom: 6px;
+}
+
+.upload-hint {
+  font-size: 0.85rem;
+  color: #999;
+}
+
+.ocr-preview-area {
+  margin-bottom: 15px;
+}
+
+.ocr-preview-img {
+  width: 100%;
+  max-height: 250px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #f0f0f0;
+  margin-bottom: 12px;
+}
+
+.btn-retake {
+  width: 100%;
+  padding: 12px;
+  border: 2px solid #e0e0e0;
+  border-radius: 10px;
+  background: white;
+  color: #666;
+  font-size: 0.95rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.btn-retake:hover {
+  border-color: #667eea;
+  color: #667eea;
+  background: #f0f4ff;
+}
+
+.ocr-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  gap: 16px;
+}
+
+.loading-spinner {
+  width: 40px;
+  height: 40px;
+  border: 4px solid #f0f0f0;
+  border-top-color: #667eea;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+.ocr-loading p {
+  color: #666;
+  font-size: 0.95rem;
+}
+
+.ocr-result-area {
+  margin-top: 10px;
+}
+
+.ocr-result-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid #f0f0f0;
+}
+
+.result-title {
+  font-weight: 600;
+  font-size: 1.05rem;
+  color: #333;
+}
+
+.result-total {
+  font-weight: bold;
+  font-size: 1.1rem;
+  color: #e74c3c;
+}
+
+.ocr-merchant-info {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  color: #888;
+  margin-bottom: 15px;
+}
+
+.ocr-items-list {
+  max-height: 250px;
+  overflow-y: auto;
+  margin-bottom: 15px;
+}
+
+.ocr-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: #f8f9fa;
+  border-radius: 10px;
+  margin-bottom: 8px;
+}
+
+.ocr-item:last-child {
+  margin-bottom: 0;
+}
+
+.ocr-item-checkbox {
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.ocr-item-checkbox input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+}
+
+.ocr-item-info {
+  flex: 1;
+}
+
+.ocr-item-desc {
+  width: 100%;
+  padding: 8px 10px;
+  border: 2px solid #e0e0e0;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  background: white;
+  transition: border-color 0.3s;
+}
+
+.ocr-item-desc:focus {
+  outline: none;
+  border-color: #667eea;
+}
+
+.ocr-item-amount {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  width: 100px;
+}
+
+.ocr-item-amount .currency {
+  color: #e74c3c;
+  font-weight: 500;
+  font-size: 0.95rem;
+}
+
+.ocr-item-amount-input {
+  width: 70px;
+  padding: 8px 10px;
+  border: 2px solid #e0e0e0;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  text-align: right;
+  background: white;
+  transition: border-color 0.3s;
+}
+
+.ocr-item-amount-input:focus {
+  outline: none;
+  border-color: #667eea;
+}
+
+.ocr-result-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.ocr-result-actions .btn {
+  flex: 1;
+  margin-top: 0;
+}
+
+@media (max-width: 768px) {
+  .form-actions {
+    flex-direction: column;
+  }
+
+  .ocr-item {
+    flex-wrap: wrap;
+  }
+
+  .ocr-item-info {
+    flex-basis: 100%;
+    order: 2;
+    margin-top: 8px;
+  }
+
+  .ocr-item-amount {
+    order: 3;
+  }
+}

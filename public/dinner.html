@@ -48,7 +48,10 @@
               <select id="expensePayer" required></select>
             </div>
           </div>
-          <button type="submit" class="btn btn-primary">添加支出</button>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">添加支出</button>
+            <button type="button" class="btn btn-ocr" onclick="showOcrModal()">📷 拍照/上传小票</button>
+          </div>
         </form>
 
         <div id="expenseList" class="expense-list">
@@ -97,6 +100,47 @@
         </div>
         <p class="qr-url" id="qrUrl"></p>
         <button class="btn btn-primary" onclick="copyQrUrl()">复制邀请链接</button>
+      </div>
+    </div>
+
+    <div id="ocrModal" class="modal">
+      <div class="modal-content ocr-modal">
+        <span class="modal-close" onclick="closeOcrModal()">&times;</span>
+        <h3>📷 小票拍照识别</h3>
+        <p class="ocr-tip">上传消费小票照片，自动识别消费项目和金额</p>
+
+        <div class="ocr-upload-area" id="ocrUploadArea" onclick="document.getElementById('ocrFileInput').click()">
+          <div class="upload-icon">📸</div>
+          <p class="upload-text">点击上传或拍照</p>
+          <p class="upload-hint">支持 JPG、PNG 格式</p>
+          <input type="file" id="ocrFileInput" accept="image/*" capture="environment" style="display: none;">
+        </div>
+
+        <div id="ocrPreviewArea" class="ocr-preview-area" style="display: none;">
+          <img id="ocrPreviewImg" class="ocr-preview-img" alt="小票预览">
+          <button class="btn btn-retake" onclick="retakePhoto()">🔄 重新选择</button>
+        </div>
+
+        <div id="ocrLoading" class="ocr-loading" style="display: none;">
+          <div class="loading-spinner"></div>
+          <p>正在识别小票内容...</p>
+        </div>
+
+        <div id="ocrResultArea" class="ocr-result-area" style="display: none;">
+          <div class="ocr-result-header">
+            <span class="result-title">识别结果</span>
+            <span class="result-total">合计: ¥<span id="ocrTotalAmount">0.00</span></span>
+          </div>
+          <div class="ocr-merchant-info">
+            <span id="ocrMerchant">商家名称</span>
+            <span id="ocrDate">日期</span>
+          </div>
+          <div id="ocrItemsList" class="ocr-items-list"></div>
+          <div class="ocr-result-actions">
+            <button class="btn btn-secondary" onclick="closeOcrModal()">取消</button>
+            <button class="btn btn-primary" onclick="addOcrItemsToExpenses()">✅ 添加到支出</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

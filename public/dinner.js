@@ -313,4 +313,190 @@ window.addEventListener('click', (e) => {
   }
 });
 
+let ocrItems = [];
+
+function showOcrModal() {
+  const modal = document.getElementById('ocrModal');
+  modal.style.display = 'flex';
+  resetOcrModal();
+}
+
+function closeOcrModal() {
+  document.getElementById('ocrModal').style.display = 'none';
+}
+
+function resetOcrModal() {
+  ocrItems = [];
+  document.getElementById('ocrUploadArea').style.display = 'flex';
+  document.getElementById('ocrPreviewArea').style.display = 'none';
+  document.getElementById('ocrLoading').style.display = 'none';
+  document.getElementById('ocrResultArea').style.display = 'none';
+  document.getElementById('ocrFileInput').value = '';
+}
+
+function retakePhoto() {
+  document.getElementById('ocrUploadArea').style.display = 'flex';
+  document.getElementById('ocrPreviewArea').style.display = 'none';
+  document.getElementById('ocrResultArea').style.display = 'none';
+  document.getElementById('ocrFileInput').value = '';
+}
+
+function handleOcrFileSelect(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  if (!file.type.startsWith('image/')) {
+    showToast('请选择图片文件', 'error');
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const img = document.getElementById('ocrPreviewImg');
+    img.src = e.target.result;
+
+    document.getElementById('ocrUploadArea').style.display = 'none';
+    document.getElementById('ocrPreviewArea').style.display = 'block';
+    document.getElementById('ocrResultArea').style.display = 'none';
+
+    performOcr(e.target.result);
+  };
+  reader.readAsDataURL(file);
+}
+
+async function performOcr(imageData) {
+  document.getElementById('ocrLoading').style.display = 'flex';
+  document.getElementById('ocrResultArea').style.display = 'none';
+
+  try {
+    const res = await fetch('/api/ocr/receipt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: imageData })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      showToast(data.error || '识别失败', 'error');
+      document.getElementById('ocrLoading').style.display = 'none';
+      return;
+    }
+
+    ocrItems = data.items.map(item => ({
+      description: item.description,
+      amount: item.amount,
+      selected: true
+    }));
+
+    renderOcrResults(data);
+
+    document.getElementById('ocrLoading').style.display = 'none';
+    document.getElementById('ocrPreviewArea').style.display = 'none';
+    document.getElementById('ocrResultArea').style.display = 'block';
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    document.getElementById('ocrLoading').style.display = 'none';
+    console.error(err);
+  }
+}
+
+function renderOcrResults(data) {
+  document.getElementById('ocrTotalAmount').textContent = data.total.toFixed(2);
+  document.getElementById('ocrMerchant').textContent = data.merchant || '';
+  document.getElementById('ocrDate').textContent = data.date || '';
+
+  const itemsList = document.getElementById('ocrItemsList');
+  itemsList.innerHTML = ocrItems.map((item, index) => `
+    <div class="ocr-item" data-index="${index}">
+      <label class="ocr-item-checkbox">
+        <input type="checkbox" ${item.selected ? 'checked' : ''} onchange="toggleOcrItem(${index})">
+      </label>
+      <div class="ocr-item-info">
+        <input type="text" class="ocr-item-desc" value="${escapeHtml(item.description)}" onchange="updateOcrItemDesc(${index}, this.value)">
+      </div>
+      <div class="ocr-item-amount">
+        <span class="currency">¥</span>
+        <input type="number" class="ocr-item-amount-input" step="0.01" min="0.01" value="${item.amount.toFixed(2)}" onchange="updateOcrItemAmount(${index}, this.value)">
+      </div>
+    </div>
+  `).join('');
+
+  updateOcrTotal();
+}
+
+function toggleOcrItem(index) {
+  ocrItems[index].selected = !ocrItems[index].selected;
+  updateOcrTotal();
+}
+
+function updateOcrItemDesc(index, value) {
+  ocrItems[index].description = value.trim();
+}
+
+function updateOcrItemAmount(index, value) {
+  const amount = parseFloat(value);
+  if (!isNaN(amount) && amount > 0) {
+    ocrItems[index].amount = amount;
+    updateOcrTotal();
+  }
+}
+
+function updateOcrTotal() {
+  const selectedItems = ocrItems.filter(item => item.selected);
+  const total = selectedItems.reduce((sum, item) => sum + item.amount, 0);
+  document.getElementById('ocrTotalAmount').textContent = total.toFixed(2);
+}
+
+async function addOcrItemsToExpenses() {
+  const selectedItems = ocrItems.filter(item => item.selected && item.description && item.amount > 0);
+
+  if (selectedItems.length === 0) {
+    showToast('请至少选择一个项目', 'error');
+    return;
+  }
+
+  const payerId = document.getElementById('expensePayer').value;
+  if (!payerId) {
+    showToast('请先选择垫付人', 'error');
+    return;
+  }
+
+  try {
+    for (const item of selectedItems) {
+      const res = await fetch(`/api/dinners/${currentInviteCode}/expenses`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          memberId: payerId,
+          description: item.description,
+          amount: item.amount
+        })
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        showToast(`添加"${item.description}"失败: ${data.error}`, 'error');
+        return;
+      }
+    }
+
+    showToast(`成功添加 ${selectedItems.length} 项支出`, 'success');
+    closeOcrModal();
+    loadDinner();
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+}
+
+window.addEventListener('click', (e) => {
+  const ocrModal = document.getElementById('ocrModal');
+  if (e.target === ocrModal) {
+    closeOcrModal();
+  }
+});
+
+document.getElementById('ocrFileInput').addEventListener('change', handleOcrFileSelect);
+
 loadDinner();
