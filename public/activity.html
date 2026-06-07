@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>活动详情 - 多场景AA制分账工具</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="container">
+    <header class="detail-header">
+      <button class="btn-back" onclick="goBack()">← 返回</button>
+      <h1 id="activityTitle">加载中...</h1>
+      <div class="invite-code-box">
+        <span class="label">邀请码:</span>
+        <span id="inviteCodeDisplay" class="code">-</span>
+        <button class="btn-copy" onclick="copyInviteCode()" title="复制邀请码">📋</button>
+        <button class="btn-qr" onclick="showQrCode()" title="分享二维码">📱</button>
+      </div>
+      <div id="activityInfo" class="activity-info"></div>
+    </header>
+
+    <div class="detail-content">
+      <div class="card member-card">
+        <div class="card-header">
+          <h2>👥 成员 (<span id="memberCount">0</span>人)</h2>
+          <button class="btn-export" id="ratioBtn" onclick="showRatioModal()" style="display: none;">⚖️ 分摊比例</button>
+        </div>
+        <div id="memberList" class="member-list">
+          <p class="empty">暂无成员</p>
+        </div>
+      </div>
+
+      <div class="card expense-card" id="daysCard" style="display: none;">
+        <div class="card-header">
+          <h2>📅 行程安排</h2>
+          <button class="btn-export" onclick="showAddDayModal()">+ 添加日期</button>
+        </div>
+        <div id="dayList" class="day-list">
+          <p class="empty">暂无行程，点击上方按钮添加</p>
+        </div>
+      </div>
+
+      <div class="card expense-card">
+        <div class="card-header">
+          <h2>💰 <span id="expenseLabel">支出记录</span></h2>
+          <span class="total-amount"><span id="totalLabel">总计</span>: ¥<span id="totalAmount">0.00</span></span>
+        </div>
+
+        <div id="dayFilterSection" class="filter-section" style="display: none;">
+          <span class="filter-label">按日期筛选:</span>
+          <div class="filter-tags" id="dayFilter">
+            <span class="filter-tag active" data-day="all">全部</span>
+          </div>
+        </div>
+
+        <form id="expenseForm" class="expense-form">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="expenseDesc">支出描述</label>
+              <input type="text" id="expenseDesc" placeholder="例如：餐费" required>
+            </div>
+            <div class="form-group">
+              <label for="expenseAmount">金额 (¥)</label>
+              <input type="number" id="expenseAmount" step="0.01" min="0.01" placeholder="0.00" required>
+            </div>
+            <div class="form-group">
+              <label for="expenseCategory">分类</label>
+              <select id="expenseCategory"></select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group" id="daySelectGroup" style="display: none;">
+              <label for="expenseDay">所属日期</label>
+              <select id="expenseDay"></select>
+            </div>
+            <div class="form-group">
+              <label for="expensePayer">垫付人</label>
+              <select id="expensePayer" required></select>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">添加支出</button>
+            <button type="button" class="btn btn-ocr" onclick="showOcrModal()">📷 拍照/上传小票</button>
+          </div>
+        </form>
+
+        <div class="filter-section" id="categoryFilterSection">
+          <span class="filter-label">按分类筛选:</span>
+          <div class="filter-tags" id="categoryFilter">
+            <span class="filter-tag active" data-category="all">全部</span>
+          </div>
+        </div>
+
+        <div id="expenseList" class="expense-list">
+          <p class="empty">暂无支出记录</p>
+        </div>
+      </div>
+
+      <div class="card settlement-card" id="settlementCard">
+        <div class="card-header">
+          <h2>📊 结算结果</h2>
+          <div class="export-buttons">
+            <button class="btn-export" onclick="exportPDF()" title="导出PDF">📄 PDF</button>
+            <button class="btn-export" onclick="exportImage()" title="导出图片">🖼️ 图片</button>
+          </div>
+        </div>
+        <div class="settlement-summary">
+          <div class="summary-item">
+            <span class="label">总金额</span>
+            <span class="value">¥<span id="settlementTotal">0.00</span></span>
+          </div>
+          <div class="summary-item" id="perPersonItem">
+            <span class="label" id="perPersonLabel">人均金额</span>
+            <span class="value">¥<span id="settlementPerPerson">0.00</span></span>
+          </div>
+          <div class="summary-item">
+            <span class="label">转账次数</span>
+            <span class="value"><span id="transferCount">0</span> 次</span>
+          </div>
+        </div>
+
+        <div id="dailyStatsSection" style="display: none;">
+          <h3>📅 每日明细</h3>
+          <div id="dailyStatsList" class="daily-stats-list"></div>
+        </div>
+
+        <h3>📈 消费分类统计</h3>
+        <div class="charts-container">
+          <div class="chart-box">
+            <h4>金额占比</h4>
+            <div class="chart-wrapper">
+              <canvas id="pieChart"></canvas>
+            </div>
+          </div>
+          <div class="chart-box">
+            <h4>分类分布</h4>
+            <div class="chart-wrapper">
+              <canvas id="barChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div id="categoryStatsList" class="category-stats">
+        </div>
+
+        <h3>个人明细</h3>
+        <div id="balanceList" class="balance-list">
+          <p class="empty">暂无数据</p>
+        </div>
+
+        <h3>💸 转账方案</h3>
+        <div id="transferList" class="transfer-list">
+          <p class="empty">暂无转账需求</p>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <div id="qrModal" class="modal">
+      <div class="modal-content qr-modal">
+        <span class="modal-close" onclick="closeQrModal()">&times;</span>
+        <h3>📱 扫码加入活动</h3>
+        <p class="qr-tip">用手机扫描二维码，直接加入活动</p>
+        <div id="qrCodeImage" class="qr-code-image">
+          <p class="empty">加载中...</p>
+        </div>
+        <p class="qr-url" id="qrUrl"></p>
+        <button class="btn btn-primary" onclick="copyQrUrl()">复制邀请链接</button>
+      </div>
+    </div>
+
+    <div id="ocrModal" class="modal">
+      <div class="modal-content ocr-modal">
+        <span class="modal-close" onclick="closeOcrModal()">&times;</span>
+        <h3>📷 小票拍照识别</h3>
+        <p class="ocr-tip">上传消费小票照片，自动识别消费项目和金额</p>
+
+        <div class="ocr-upload-area" id="ocrUploadArea" onclick="document.getElementById('ocrFileInput').click()">
+          <div class="upload-icon">📸</div>
+          <p class="upload-text">点击上传或拍照</p>
+          <p class="upload-hint">支持 JPG、PNG 格式</p>
+          <input type="file" id="ocrFileInput" accept="image/*" capture="environment" style="display: none;">
+        </div>
+
+        <div id="ocrPreviewArea" class="ocr-preview-area" style="display: none;">
+          <img id="ocrPreviewImg" class="ocr-preview-img" alt="小票预览">
+          <button class="btn btn-retake" onclick="retakePhoto()">🔄 重新选择</button>
+        </div>
+
+        <div id="ocrLoading" class="ocr-loading" style="display: none;">
+          <div class="loading-spinner"></div>
+          <p>正在识别小票内容...</p>
+        </div>
+
+        <div id="ocrResultArea" class="ocr-result-area" style="display: none;">
+          <div class="ocr-result-header">
+            <span class="result-title">识别结果</span>
+            <span class="result-total">合计: ¥<span id="ocrTotalAmount">0.00</span></span>
+          </div>
+          <div class="ocr-merchant-info">
+            <span id="ocrMerchant">商家名称</span>
+            <span id="ocrDate">日期</span>
+          </div>
+          <div id="ocrItemsList" class="ocr-items-list"></div>
+          <div class="ocr-result-actions">
+            <button class="btn btn-secondary" onclick="closeOcrModal()">取消</button>
+            <button class="btn btn-primary" onclick="addOcrItemsToExpenses()">✅ 添加到支出</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="addDayModal" class="modal">
+      <div class="modal-content">
+        <span class="modal-close" onclick="closeAddDayModal()">&times;</span>
+        <h3>📅 添加行程日期</h3>
+        <form id="addDayForm">
+          <div class="form-group">
+            <label for="dayName">日期名称</label>
+            <input type="text" id="dayName" placeholder="例如：Day 1、第一天" required>
+          </div>
+          <div class="form-group">
+            <label for="dayDate">日期 (选填)</label>
+            <input type="date" id="dayDate">
+          </div>
+          <button type="submit" class="btn btn-primary">添加</button>
+        </form>
+      </div>
+    </div>
+
+    <div id="ratioModal" class="modal">
+      <div class="modal-content">
+        <span class="modal-close" onclick="closeRatioModal()">&times;</span>
+        <h3>⚖️ 分摊比例设置</h3>
+        <p class="ocr-tip">设置每位成员的分摊比例，比例越高分摊越多</p>
+        <div id="ratioList" class="ratio-list"></div>
+        <div class="ratio-summary">
+          <span>总比例: <strong id="totalRatio">0</strong></span>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" onclick="closeRatioModal()">取消</button>
+          <button class="btn btn-primary" onclick="saveRatios()">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="exportImageModal" class="modal">
+      <div class="modal-content export-image-modal">
+        <span class="modal-close" onclick="closeExportImageModal()">&times;</span>
+        <h3>🖼️ 结算报表长图</h3>
+        <p class="export-tip">长按图片可保存，或点击下方按钮下载</p>
+        <div id="exportImageContainer" class="export-image-container">
+          <div class="export-loading">
+            <div class="loading-spinner"></div>
+            <p>正在生成图片...</p>
+          </div>
+        </div>
+        <div class="export-actions">
+          <button class="btn btn-secondary" onclick="closeExportImageModal()">关闭</button>
+          <button class="btn btn-primary" onclick="downloadExportImage()">💾 保存图片</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="exportReportArea" class="export-report-area" style="position: fixed; left: -9999px; top: 0; width: 600px; z-index: -1;">
+      <div class="report-header">
+        <div class="report-title" id="reportTitle">📊 结算报表</div>
+        <div class="report-subtitle" id="reportActivityName">-</div>
+        <div class="report-meta">
+          <span id="reportInviteCode">邀请码: -</span>
+          <span id="reportDate">生成时间: -</span>
+        </div>
+      </div>
+
+      <div class="report-summary">
+        <div class="report-summary-item">
+          <span class="label">总金额</span>
+          <span class="value" id="reportTotalAmount">¥0.00</span>
+        </div>
+        <div class="report-summary-item" id="reportPerPersonItem">
+          <span class="label" id="reportPerPersonLabel">人均金额</span>
+          <span class="value" id="reportPerPerson">¥0.00</span>
+        </div>
+        <div class="report-summary-item">
+          <span class="label">参与人数</span>
+          <span class="value" id="reportMemberCount">0人</span>
+        </div>
+      </div>
+
+      <div class="report-section">
+        <h3 class="report-section-title">💰 支出明细</h3>
+        <div class="report-table-header">
+          <span class="col-desc">项目</span>
+          <span class="col-category">分类</span>
+          <span class="col-payer">垫付人</span>
+          <span class="col-amount">金额</span>
+        </div>
+        <div id="reportExpenseList" class="report-expense-list">
+        </div>
+        <div class="report-total-row">
+          <span>合计</span>
+          <span id="reportExpenseTotal">¥0.00</span>
+        </div>
+      </div>
+
+      <div class="report-section">
+        <h3 class="report-section-title">📈 消费分类统计</h3>
+        <div id="reportCategoryStats" class="report-category-stats">
+        </div>
+      </div>
+
+      <div class="report-section">
+        <h3 class="report-section-title">👤 个人明细</h3>
+        <div id="reportBalanceList" class="report-balance-list">
+        </div>
+      </div>
+
+      <div class="report-section">
+        <h3 class="report-section-title">💸 转账方案</h3>
+        <div id="reportTransferList" class="report-transfer-list">
+        </div>
+      </div>
+
+      <div class="report-footer">
+        <p>由 多场景AA制分账工具 生成</p>
+        <p id="reportFooterInviteCode">邀请码: -</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="/activity.js"></script>
+</body>
+</html>

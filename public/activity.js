@@ -1,0 +1,1401 @@
+let currentActivity = null;
+let currentActivityType = null;
+let currentInviteCode = null;
+let memberId = localStorage.getItem('memberId');
+let memberName = localStorage.getItem('memberName');
+let currentQrUrl = '';
+let currentCategoryFilter = 'all';
+let currentDayFilter = 'all';
+let pieChart = null;
+let barChart = null;
+let exportImageDataUrl = '';
+let ocrItems = [];
+let ocrMerchantName = '';
+
+let CATEGORIES = [];
+let CATEGORY_COLORS = {};
+let CATEGORY_ICONS = {};
+
+function showToast(message, type = 'info') {
+  const toast = document.getElementById('toast');
+  toast.textContent = message;
+  toast.className = 'toast show ' + type;
+  setTimeout(() => {
+    toast.className = 'toast';
+  }, 3000);
+}
+
+function getUrlParam(name) {
+  const params = new URLSearchParams(window.location.search);
+  return params.get(name);
+}
+
+function goBack() {
+  window.location.href = '/';
+}
+
+function copyInviteCode() {
+  if (!currentInviteCode) return;
+  navigator.clipboard.writeText(currentInviteCode).then(() => {
+    showToast('邀请码已复制', 'success');
+  }).catch(() => {
+    showToast('复制失败', 'error');
+  });
+}
+
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.appendChild(document.createTextNode(text));
+  return div.innerHTML;
+}
+
+function formatDate(dateStr) {
+  const date = new Date(dateStr);
+  const now = new Date();
+  const diff = now - date;
+
+  if (diff < 60000) return '刚刚';
+  if (diff < 3600000) return Math.floor(diff / 60000) + '分钟前';
+  if (diff < 86400000) return Math.floor(diff / 3600000) + '小时前';
+
+  return `${date.getMonth() + 1}/${date.getDate()} ${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+function applyThemeColor() {
+  if (!currentActivityType) return;
+  document.body.style.background = currentActivityType.gradient;
+}
+
+function initCategoryVars() {
+  if (!currentActivityType) return;
+  CATEGORIES = currentActivityType.categories || [];
+  CATEGORY_COLORS = currentActivityType.categoryColors || {};
+  CATEGORY_ICONS = currentActivityType.categoryIcons || {};
+}
+
+async function loadActivity() {
+  currentInviteCode = getUrlParam('code');
+  if (!currentInviteCode) {
+    showToast('缺少邀请码', 'error');
+    return;
+  }
+
+  try {
+    const res = await fetch(`/api/activities/${currentInviteCode}`);
+    const data = await res.json();
+
+    if (!res.ok) {
+      showToast(data.error || '加载失败', 'error');
+      return;
+    }
+
+    currentActivity = data;
+    
+    const typesRes = await fetch('/api/activity-types');
+    const typesData = await typesRes.json();
+    currentActivityType = typesData.find(t => t.type === data.type) || typesData[0];
+    
+    initCategoryVars();
+    applyThemeColor();
+    renderActivity();
+    loadSettlement();
+
+    const isCreated = getUrlParam('created');
+    if (isCreated === '1') {
+      setTimeout(() => {
+        showQrCode();
+      }, 500);
+    }
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+}
+
+function normalizeExpensesCategories() {
+  if (!currentActivity || !currentActivity.expenses) return;
+  const defaultCat = CATEGORIES[CATEGORIES.length - 1] || '其他';
+  currentActivity.expenses.forEach(e => {
+    if (!e.category || !CATEGORIES.includes(e.category)) {
+      e.category = defaultCat;
+    }
+  });
+}
+
+function renderActivity() {
+  document.getElementById('activityTitle').textContent = currentActivity.name;
+  document.getElementById('inviteCodeDisplay').textContent = currentActivity.inviteCode;
+  document.getElementById('expenseLabel').textContent = currentActivityType.expenseLabel || '支出记录';
+  document.getElementById('totalLabel').textContent = currentActivityType.totalLabel || '总计';
+  document.getElementById('perPersonLabel').textContent = currentActivityType.perPersonLabel || '人均';
+  document.getElementById('reportPerPersonLabel').textContent = currentActivityType.perPersonLabel || '人均';
+  document.getElementById('reportTitle').textContent = `${currentActivityType.icon} ${currentActivityType.name}结算报表`;
+
+  renderActivityInfo();
+  normalizeExpensesCategories();
+  renderMembers();
+  renderCategoryFilter();
+  renderCategorySelect();
+  renderExpenses();
+  populatePayerSelect();
+
+  if (currentActivityType.supportsDays) {
+    document.getElementById('daysCard').style.display = 'block';
+    document.getElementById('dayFilterSection').style.display = 'flex';
+    document.getElementById('daySelectGroup').style.display = 'block';
+    renderDays();
+    renderDayFilter();
+    populateDaySelect();
+  } else {
+    document.getElementById('daysCard').style.display = 'none';
+    document.getElementById('dayFilterSection').style.display = 'none';
+    document.getElementById('daySelectGroup').style.display = 'none';
+  }
+
+  if (currentActivityType.supportsCustomRatio) {
+    document.getElementById('ratioBtn').style.display = 'block';
+    document.getElementById('perPersonItem').style.display = 'none';
+    document.getElementById('reportPerPersonItem').style.display = 'none';
+  } else {
+    document.getElementById('ratioBtn').style.display = 'none';
+    document.getElementById('perPersonItem').style.display = 'block';
+    document.getElementById('reportPerPersonItem').style.display = 'block';
+  }
+}
+
+function renderActivityInfo() {
+  const infoEl = document.getElementById('activityInfo');
+  const extra = currentActivity.extraFields || {};
+  const fields = currentActivityType.fields || [];
+  
+  const infoItems = fields.filter(f => extra[f.name]).map(f => {
+    let value = extra[f.name];
+    if (f.type === 'date') {
+      value = new Date(value).toLocaleDateString('zh-CN');
+    }
+    return `<span class="info-tag">${f.label}: ${escapeHtml(value)}</span>`;
+  });
+
+  if (infoItems.length > 0) {
+    infoEl.innerHTML = `<div class="activity-info-tags">${infoItems.join('')}</div>`;
+  } else {
+    infoEl.innerHTML = '';
+  }
+}
+
+function renderMembers() {
+  const list = document.getElementById('memberList');
+  document.getElementById('memberCount').textContent = currentActivity.members.length;
+
+  if (currentActivity.members.length === 0) {
+    list.innerHTML = '<p class="empty">暂无成员</p>';
+    return;
+  }
+
+  list.innerHTML = currentActivity.members.map(m => `
+    <div class="member-tag ${m.isCreator ? 'creator' : ''}">
+      ${m.isCreator ? '<span class="crown">👑</span>' : ''}
+      ${escapeHtml(m.name)}
+      ${currentActivityType.supportsCustomRatio ? `<span class="member-ratio">比例: ${m.ratio || 1}</span>` : ''}
+    </div>
+  `).join('');
+}
+
+function renderCategorySelect() {
+  const select = document.getElementById('expenseCategory');
+  select.innerHTML = CATEGORIES.map(cat =>
+    `<option value="${cat}">${CATEGORY_ICONS[cat] || '📦'} ${cat}</option>`
+  ).join('');
+}
+
+function renderCategoryFilter() {
+  const container = document.getElementById('categoryFilter');
+  const tags = ['<span class="filter-tag active" data-category="all">全部</span>'];
+  
+  CATEGORIES.forEach(cat => {
+    const icon = CATEGORY_ICONS[cat] || '📦';
+    tags.push(`<span class="filter-tag" data-category="${cat}">${icon} ${cat}</span>`);
+  });
+  
+  container.innerHTML = tags.join('');
+  
+  container.querySelectorAll('.filter-tag').forEach(tag => {
+    tag.addEventListener('click', () => {
+      currentCategoryFilter = tag.dataset.category;
+      container.querySelectorAll('.filter-tag').forEach(t => t.classList.remove('active'));
+      tag.classList.add('active');
+      renderExpenses();
+    });
+  });
+}
+
+function renderDayFilter() {
+  const container = document.getElementById('dayFilter');
+  const days = currentActivity.days || [];
+  const tags = ['<span class="filter-tag active" data-day="all">全部</span>'];
+  
+  days.forEach(day => {
+    tags.push(`<span class="filter-tag" data-day="${day.id}">${escapeHtml(day.name)}</span>`);
+  });
+  
+  container.innerHTML = tags.join('');
+  
+  container.querySelectorAll('.filter-tag').forEach(tag => {
+    tag.addEventListener('click', () => {
+      currentDayFilter = tag.dataset.day;
+      container.querySelectorAll('.filter-tag').forEach(t => t.classList.remove('active'));
+      tag.classList.add('active');
+      renderExpenses();
+    });
+  });
+}
+
+function renderDays() {
+  const list = document.getElementById('dayList');
+  const days = currentActivity.days || [];
+
+  if (days.length === 0) {
+    list.innerHTML = '<p class="empty">暂无行程，点击上方按钮添加</p>';
+    return;
+  }
+
+  list.innerHTML = days.map(day => {
+    const dayExpenses = currentActivity.expenses.filter(e => e.dayId === day.id);
+    const dayTotal = dayExpenses.reduce((sum, e) => sum + e.amount, 0);
+    
+    return `
+      <div class="day-item">
+        <div class="day-info">
+          <div class="day-name">📅 ${escapeHtml(day.name)}</div>
+          ${day.date ? `<div class="day-date">${new Date(day.date).toLocaleDateString('zh-CN')}</div>` : ''}
+        </div>
+        <div class="day-stats">
+          <span class="day-expense-count">${dayExpenses.length}笔支出</span>
+          <span class="day-total">¥${dayTotal.toFixed(2)}</span>
+        </div>
+        <button class="day-delete" onclick="deleteDay('${day.id}')" title="删除">🗑️</button>
+      </div>
+    `;
+  }).join('');
+}
+
+function populatePayerSelect() {
+  const select = document.getElementById('expensePayer');
+  select.innerHTML = currentActivity.members.map(m =>
+    `<option value="${m.id}" ${m.id === memberId ? 'selected' : ''}>${escapeHtml(m.name)}</option>`
+  ).join('');
+}
+
+function populateDaySelect() {
+  const select = document.getElementById('expenseDay');
+  const days = currentActivity.days || [];
+  
+  const options = ['<option value="">不分类</option>'];
+  days.forEach(day => {
+    options.push(`<option value="${day.id}">${escapeHtml(day.name)}</option>`);
+  });
+  
+  select.innerHTML = options.join('');
+}
+
+function renderExpenses() {
+  const list = document.getElementById('expenseList');
+  let expenses = currentActivity.expenses;
+
+  if (currentCategoryFilter !== 'all') {
+    expenses = expenses.filter(e => (e.category || '其他') === currentCategoryFilter);
+  }
+
+  if (currentActivityType.supportsDays && currentDayFilter !== 'all') {
+    expenses = expenses.filter(e => e.dayId === currentDayFilter);
+  }
+
+  const total = expenses.reduce((sum, e) => sum + e.amount, 0);
+  
+  if (currentDayFilter === 'all') {
+    document.getElementById('totalAmount').textContent = 
+      currentActivity.expenses.reduce((sum, e) => sum + e.amount, 0).toFixed(2);
+  } else {
+    document.getElementById('totalAmount').textContent = total.toFixed(2);
+  }
+
+  if (expenses.length === 0) {
+    list.innerHTML = '<p class="empty">暂无支出记录</p>';
+    return;
+  }
+
+  const sorted = [...expenses].sort((a, b) =>
+    new Date(b.createdAt) - new Date(a.createdAt)
+  );
+
+  const dayMap = {};
+  if (currentActivityType.supportsDays) {
+    (currentActivity.days || []).forEach(d => {
+      dayMap[d.id] = d;
+    });
+  }
+
+  list.innerHTML = sorted.map(e => {
+    const category = e.category || '其他';
+    const icon = CATEGORY_ICONS[category] || '📦';
+    const day = dayMap[e.dayId];
+    
+    return `
+    <div class="expense-item">
+      <div class="expense-info">
+        <div class="desc">
+          <span class="expense-category-tag" style="background: ${CATEGORY_COLORS[category] || '#ccc'}20; color: ${CATEGORY_COLORS[category] || '#666'}">
+            ${icon} ${escapeHtml(category)}
+          </span>
+          ${escapeHtml(e.description)}
+          ${day ? `<span class="expense-day-tag">📅 ${escapeHtml(day.name)}</span>` : ''}
+        </div>
+        <div class="meta">${escapeHtml(e.memberName)} · ${formatDate(e.createdAt)}</div>
+      </div>
+      <span class="expense-amount">¥${e.amount.toFixed(2)}</span>
+      <button class="expense-delete" onclick="deleteExpense('${e.id}')" title="删除">🗑️</button>
+    </div>
+  `}).join('');
+}
+
+async function loadSettlement() {
+  try {
+    const res = await fetch(`/api/activities/${currentInviteCode}/settlement`);
+    const data = await res.json();
+
+    if (!res.ok) {
+      showToast(data.error || '结算计算失败', 'error');
+      return;
+    }
+
+    renderSettlement(data);
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function renderSettlement(data) {
+  document.getElementById('settlementTotal').textContent = data.totalAmount.toFixed(2);
+  document.getElementById('settlementPerPerson').textContent = data.perPerson ? data.perPerson.toFixed(2) : '0.00';
+  document.getElementById('transferCount').textContent = data.transfers.length;
+
+  renderCategoryStats(data.categoryStats || []);
+  renderCharts(data.categoryStats || []);
+
+  if (data.dailyStats) {
+    document.getElementById('dailyStatsSection').style.display = 'block';
+    renderDailyStats(data.dailyStats);
+  } else {
+    document.getElementById('dailyStatsSection').style.display = 'none';
+  }
+
+  const balanceList = document.getElementById('balanceList');
+  if (data.balances.length === 0) {
+    balanceList.innerHTML = '<p class="empty">暂无数据</p>';
+  } else {
+    balanceList.innerHTML = data.balances.map(b => {
+      const balanceClass = b.balance > 0.01 ? 'positive' : (b.balance < -0.01 ? 'negative' : 'zero');
+      const balanceText = b.balance > 0.01
+        ? `+¥${b.balance.toFixed(2)} (应收)`
+        : (b.balance < -0.01
+          ? `-¥${Math.abs(b.balance).toFixed(2)} (应付)`
+          : `¥0.00`);
+      
+      let extraInfo = '';
+      if (b.ratioShare !== undefined) {
+        extraInfo = `<div class="paid">分摊比例: ${b.ratioShare}%</div>`;
+      }
+      
+      return `
+        <div class="balance-item">
+          <span class="name">${escapeHtml(b.memberName)}</span>
+          <div class="balance-info">
+            <div class="balance-amount ${balanceClass}">${balanceText}</div>
+            <div class="paid">已垫付: ¥${b.paid.toFixed(2)}</div>
+            ${extraInfo}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  const transferList = document.getElementById('transferList');
+  if (data.transfers.length === 0) {
+    transferList.innerHTML = '<p class="empty">暂无转账需求</p>';
+    return;
+  }
+
+  const totalTransfers = data.transfers.length;
+  const confirmedTransfers = data.transfers.filter(t => t.confirmed).length;
+  const progressPercent = totalTransfers > 0 ? (confirmedTransfers / totalTransfers) * 100 : 0;
+
+  const pendingFromMembers = [...new Set(data.transfers.filter(t => !t.confirmed).map(t => t.from))];
+
+  const isParticipant = (t) => t.fromId === memberId || t.toId === memberId;
+
+  transferList.innerHTML = `
+    <div class="payment-progress-section">
+      <div class="progress-header">
+        <span class="progress-title">付款进度</span>
+        <span class="progress-text">${confirmedTransfers}/${totalTransfers} 笔已完成</span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" style="width: ${progressPercent}%"></div>
+      </div>
+      ${pendingFromMembers.length > 0 ? `
+        <div class="pending-info">
+          <span class="pending-label">待付款:</span>
+          <span class="pending-names">${pendingFromMembers.map(name => escapeHtml(name)).join('、')}</span>
+        </div>
+      ` : ''}
+    </div>
+    ${data.transfers.map(t => `
+      <div class="transfer-item ${t.confirmed ? 'confirmed' : ''} ${isParticipant(t) ? 'my-transfer' : ''}">
+        <div class="transfer-main">
+          <span class="from">${escapeHtml(t.from)}</span>
+          <span class="arrow">→</span>
+          <span class="to">${escapeHtml(t.to)}</span>
+          <span class="amount">¥${t.amount.toFixed(2)}</span>
+        </div>
+        <div class="transfer-actions">
+          ${t.confirmed
+            ? `
+              <span class="confirmed-badge">
+                ✅ 已确认
+                ${t.confirmedBy ? `<span class="confirmed-by">(${escapeHtml(t.confirmedBy.memberName)})</span>` : ''}
+              </span>
+              <button class="btn btn-unconfirm" onclick="unconfirmTransfer('${t.key}')" title="取消确认">撤销</button>
+            `
+            : `
+              <button class="btn btn-confirm" onclick="confirmTransfer('${t.key}')">
+                ✓ 确认已付款
+              </button>
+            `
+          }
+        </div>
+      </div>
+    `).join('')}
+  `;
+}
+
+function renderDailyStats(dailyStats) {
+  const list = document.getElementById('dailyStatsList');
+  
+  list.innerHTML = dailyStats.map(day => {
+    return `
+      <div class="daily-stat-item">
+        <div class="daily-stat-header">
+          <span class="daily-stat-name">📅 ${escapeHtml(day.dayName)}</span>
+          <span class="daily-stat-total">¥${day.totalAmount.toFixed(2)}</span>
+        </div>
+        <div class="daily-stat-detail">
+          <span>${day.expenseCount}笔支出</span>
+          <span>人均: ¥${day.perPerson.toFixed(2)}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderCategoryStats(categoryStats) {
+  const list = document.getElementById('categoryStatsList');
+  if (!categoryStats || categoryStats.length === 0) {
+    list.innerHTML = '<p class="empty">暂无分类数据</p>';
+    return;
+  }
+
+  list.innerHTML = categoryStats.map(s => {
+    const color = s.color || CATEGORY_COLORS[s.category] || '#ccc';
+    const icon = CATEGORY_ICONS[s.category] || '📦';
+    return `
+      <div class="category-stat-item">
+        <div class="category-stat-info">
+          <span class="category-stat-color" style="background: ${color}"></span>
+          <span class="category-stat-name">${icon} ${escapeHtml(s.category)}</span>
+        </div>
+        <div class="category-stat-detail">
+          <span class="category-stat-amount">¥${s.amount.toFixed(2)}</span>
+          <span class="category-stat-percentage">${s.percentage.toFixed(1)}%</span>
+          <span class="category-stat-count">${s.count}笔</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderCharts(categoryStats) {
+  if (!categoryStats || categoryStats.length === 0) {
+    if (pieChart) { pieChart.destroy(); pieChart = null; }
+    if (barChart) { barChart.destroy(); barChart = null; }
+    return;
+  }
+
+  const labels = categoryStats.map(s => s.category);
+  const data = categoryStats.map(s => s.amount);
+  const colors = categoryStats.map(s => s.color || CATEGORY_COLORS[s.category] || '#ccc');
+  const counts = categoryStats.map(s => s.count);
+
+  const pieCtx = document.getElementById('pieChart').getContext('2d');
+  if (pieChart) pieChart.destroy();
+  pieChart = new Chart(pieCtx, {
+    type: 'doughnut',
+    data: {
+      labels: labels,
+      datasets: [{
+        data: data,
+        backgroundColor: colors,
+        borderWidth: 2,
+        borderColor: '#fff'
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: {
+            padding: 15,
+            usePointStyle: true,
+            font: { size: 12 }
+          }
+        },
+        tooltip: {
+          callbacks: {
+            label: function(context) {
+              const value = context.parsed;
+              const total = context.dataset.data.reduce((a, b) => a + b, 0);
+              const percentage = ((value / total) * 100).toFixed(1);
+              return `${context.label}: ¥${value.toFixed(2)} (${percentage}%)`;
+            }
+          }
+        }
+      }
+    }
+  });
+
+  const barCtx = document.getElementById('barChart').getContext('2d');
+  if (barChart) barChart.destroy();
+  barChart = new Chart(barCtx, {
+    type: 'bar',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: '金额 (¥)',
+        data: data,
+        backgroundColor: colors.map(c => c + 'cc'),
+        borderColor: colors,
+        borderWidth: 2,
+        borderRadius: 8
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      plugins: {
+        legend: {
+          display: false
+        },
+        tooltip: {
+          callbacks: {
+            afterLabel: function(context) {
+              const idx = context.dataIndex;
+              return `笔数: ${counts[idx]}笔`;
+            }
+          }
+        }
+      },
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: {
+            callback: function(value) {
+              return '¥' + value;
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
+document.getElementById('expenseForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+
+  const description = document.getElementById('expenseDesc').value.trim();
+  const amount = parseFloat(document.getElementById('expenseAmount').value);
+  const payerId = document.getElementById('expensePayer').value;
+  const category = document.getElementById('expenseCategory').value;
+  const dayId = document.getElementById('expenseDay').value || null;
+
+  if (!description || isNaN(amount) || amount <= 0 || !payerId) {
+    showToast('请填写完整信息', 'error');
+    return;
+  }
+
+  try {
+    const res = await fetch(`/api/activities/${currentInviteCode}/expenses`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        memberId: payerId,
+        description,
+        amount,
+        category,
+        dayId
+      })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      showToast(data.error || '添加失败', 'error');
+      return;
+    }
+
+    document.getElementById('expenseDesc').value = '';
+    document.getElementById('expenseAmount').value = '';
+
+    showToast('支出已添加', 'success');
+    loadActivity();
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+});
+
+async function deleteExpense(expenseId) {
+  if (!confirm('确定要删除这条支出记录吗？')) return;
+
+  try {
+    const res = await fetch(`/api/activities/${currentInviteCode}/expenses/${expenseId}`, {
+      method: 'DELETE'
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      showToast(data.error || '删除失败', 'error');
+      return;
+    }
+
+    showToast('已删除', 'success');
+    loadActivity();
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+}
+
+async function confirmTransfer(transferKey) {
+  if (!memberId || !memberName) {
+    showToast('请先加入活动', 'error');
+    return;
+  }
+
+  try {
+    const res = await fetch(`/api/activities/${currentInviteCode}/transfers/${transferKey}/confirm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        memberId,
+        memberName
+      })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      showToast(data.error || '确认失败', 'error');
+      return;
+    }
+
+    showToast('已确认付款', 'success');
+    loadSettlement();
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+}
+
+async function unconfirmTransfer(transferKey) {
+  if (!confirm('确定要取消该笔转账的确认吗？')) return;
+
+  try {
+    const res = await fetch(`/api/activities/${currentInviteCode}/transfers/${transferKey}/unconfirm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      showToast(data.error || '取消失败', 'error');
+      return;
+    }
+
+    showToast('已取消确认', 'success');
+    loadSettlement();
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+}
+
+async function showQrCode() {
+  if (!currentInviteCode) return;
+
+  const modal = document.getElementById('qrModal');
+  const qrImage = document.getElementById('qrCodeImage');
+  const qrUrlEl = document.getElementById('qrUrl');
+
+  modal.style.display = 'flex';
+  qrImage.innerHTML = '<p class="empty">加载中...</p>';
+
+  try {
+    const res = await fetch(`/api/activities/${currentInviteCode}/qrcode`);
+    const data = await res.json();
+
+    if (!res.ok) {
+      qrImage.innerHTML = '<p class="empty">加载失败</p>';
+      showToast(data.error || '生成二维码失败', 'error');
+      return;
+    }
+
+    currentQrUrl = data.inviteUrl;
+    qrImage.innerHTML = `<img src="${data.qrCode}" alt="邀请二维码">`;
+    qrUrlEl.textContent = data.inviteUrl;
+  } catch (err) {
+    qrImage.innerHTML = '<p class="empty">加载失败</p>';
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+}
+
+function closeQrModal() {
+  document.getElementById('qrModal').style.display = 'none';
+}
+
+function copyQrUrl() {
+  if (!currentQrUrl) return;
+  navigator.clipboard.writeText(currentQrUrl).then(() => {
+    showToast('邀请链接已复制', 'success');
+  }).catch(() => {
+    showToast('复制失败', 'error');
+  });
+}
+
+function showAddDayModal() {
+  document.getElementById('addDayModal').style.display = 'flex';
+  document.getElementById('dayName').value = '';
+  document.getElementById('dayDate').value = '';
+}
+
+function closeAddDayModal() {
+  document.getElementById('addDayModal').style.display = 'none';
+}
+
+document.getElementById('addDayForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  
+  const dayName = document.getElementById('dayName').value.trim();
+  const dayDate = document.getElementById('dayDate').value || null;
+  
+  if (!dayName) {
+    showToast('请输入日期名称', 'error');
+    return;
+  }
+  
+  try {
+    const res = await fetch(`/api/activities/${currentInviteCode}/days`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dayName, dayDate })
+    });
+    
+    const data = await res.json();
+    
+    if (!res.ok) {
+      showToast(data.error || '添加失败', 'error');
+      return;
+    }
+    
+    showToast('日期已添加', 'success');
+    closeAddDayModal();
+    loadActivity();
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+});
+
+async function deleteDay(dayId) {
+  if (!confirm('确定要删除这个日期吗？相关支出将变为未分类状态。')) return;
+  
+  try {
+    const res = await fetch(`/api/activities/${currentInviteCode}/days/${dayId}`, {
+      method: 'DELETE'
+    });
+    
+    const data = await res.json();
+    
+    if (!res.ok) {
+      showToast(data.error || '删除失败', 'error');
+      return;
+    }
+    
+    showToast('已删除', 'success');
+    loadActivity();
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+}
+
+function showRatioModal() {
+  const modal = document.getElementById('ratioModal');
+  const list = document.getElementById('ratioList');
+  
+  list.innerHTML = currentActivity.members.map(m => `
+    <div class="ratio-item">
+      <span class="ratio-name">${escapeHtml(m.name)}</span>
+      <div class="ratio-input-wrapper">
+        <button type="button" class="ratio-btn" onclick="adjustRatio('${m.id}', -0.5)">-</button>
+        <input type="number" class="ratio-input" id="ratio_${m.id}" value="${m.ratio || 1}" step="0.5" min="0.5">
+        <button type="button" class="ratio-btn" onclick="adjustRatio('${m.id}', 0.5)">+</button>
+      </div>
+    </div>
+  `).join('');
+  
+  updateTotalRatio();
+  modal.style.display = 'flex';
+}
+
+function adjustRatio(memberId, delta) {
+  const input = document.getElementById(`ratio_${memberId}`);
+  if (!input) return;
+  
+  let value = parseFloat(input.value) || 1;
+  value = Math.max(0.5, value + delta);
+  input.value = value.toFixed(1);
+  updateTotalRatio();
+}
+
+function updateTotalRatio() {
+  const inputs = document.querySelectorAll('.ratio-input');
+  let total = 0;
+  inputs.forEach(input => {
+    total += parseFloat(input.value) || 0;
+  });
+  document.getElementById('totalRatio').textContent = total.toFixed(1);
+}
+
+function closeRatioModal() {
+  document.getElementById('ratioModal').style.display = 'none';
+}
+
+async function saveRatios() {
+  const inputs = document.querySelectorAll('.ratio-input');
+  const updates = [];
+  
+  inputs.forEach(input => {
+    const memberId = input.id.replace('ratio_', '');
+    const ratio = parseFloat(input.value) || 1;
+    updates.push({ memberId, ratio });
+  });
+  
+  try {
+    for (const update of updates) {
+      const res = await fetch(`/api/activities/${currentInviteCode}/members/${update.memberId}/ratio`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ratio: update.ratio })
+      });
+      
+      if (!res.ok) {
+        const data = await res.json();
+        showToast(data.error || '保存失败', 'error');
+        return;
+      }
+    }
+    
+    showToast('分摊比例已保存', 'success');
+    closeRatioModal();
+    loadActivity();
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+}
+
+function showOcrModal() {
+  const modal = document.getElementById('ocrModal');
+  modal.style.display = 'flex';
+  resetOcrModal();
+}
+
+function closeOcrModal() {
+  document.getElementById('ocrModal').style.display = 'none';
+}
+
+function resetOcrModal() {
+  ocrItems = [];
+  document.getElementById('ocrUploadArea').style.display = 'flex';
+  document.getElementById('ocrPreviewArea').style.display = 'none';
+  document.getElementById('ocrLoading').style.display = 'none';
+  document.getElementById('ocrResultArea').style.display = 'none';
+  document.getElementById('ocrFileInput').value = '';
+}
+
+function retakePhoto() {
+  document.getElementById('ocrUploadArea').style.display = 'flex';
+  document.getElementById('ocrPreviewArea').style.display = 'none';
+  document.getElementById('ocrResultArea').style.display = 'none';
+  document.getElementById('ocrFileInput').value = '';
+}
+
+function handleOcrFileSelect(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  if (!file.type.startsWith('image/')) {
+    showToast('请选择图片文件', 'error');
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const img = document.getElementById('ocrPreviewImg');
+    img.src = e.target.result;
+
+    document.getElementById('ocrUploadArea').style.display = 'none';
+    document.getElementById('ocrPreviewArea').style.display = 'block';
+    document.getElementById('ocrResultArea').style.display = 'none';
+
+    performOcr(e.target.result);
+  };
+  reader.readAsDataURL(file);
+}
+
+async function performOcr(imageData) {
+  document.getElementById('ocrLoading').style.display = 'flex';
+  document.getElementById('ocrResultArea').style.display = 'none';
+
+  try {
+    const res = await fetch('/api/ocr/receipt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: imageData })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      showToast(data.error || '识别失败', 'error');
+      document.getElementById('ocrLoading').style.display = 'none';
+      return;
+    }
+
+    ocrMerchantName = data.merchant || '';
+    ocrItems = data.items.map(item => ({
+      description: item.description,
+      amount: item.amount,
+      selected: true,
+      category: guessCategory(item.description, data.merchant)
+    }));
+
+    renderOcrResults(data);
+
+    document.getElementById('ocrLoading').style.display = 'none';
+    document.getElementById('ocrPreviewArea').style.display = 'none';
+    document.getElementById('ocrResultArea').style.display = 'block';
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    document.getElementById('ocrLoading').style.display = 'none';
+    console.error(err);
+  }
+}
+
+function renderOcrResults(data) {
+  document.getElementById('ocrTotalAmount').textContent = data.total.toFixed(2);
+  document.getElementById('ocrMerchant').textContent = data.merchant || '';
+  document.getElementById('ocrDate').textContent = data.date || '';
+
+  const itemsList = document.getElementById('ocrItemsList');
+  itemsList.innerHTML = ocrItems.map((item, index) => {
+    const catColor = CATEGORY_COLORS[item.category] || '#ccc';
+    return `
+    <div class="ocr-item" data-index="${index}">
+      <label class="ocr-item-checkbox">
+        <input type="checkbox" ${item.selected ? 'checked' : ''} onchange="toggleOcrItem(${index})">
+      </label>
+      <div class="ocr-item-info">
+        <input type="text" class="ocr-item-desc" value="${escapeHtml(item.description)}" onchange="updateOcrItemDesc(${index}, this.value)">
+      </div>
+      <div class="ocr-item-category">
+        <select class="ocr-item-category-select" onchange="updateOcrItemCategory(${index}, this.value)">
+          ${CATEGORIES.map(cat => `
+            <option value="${cat}" ${item.category === cat ? 'selected' : ''}>
+              ${CATEGORY_ICONS[cat] || '📦'} ${cat}
+            </option>
+          `).join('')}
+        </select>
+      </div>
+      <div class="ocr-item-amount">
+        <span class="currency">¥</span>
+        <input type="number" class="ocr-item-amount-input" step="0.01" min="0.01" value="${item.amount.toFixed(2)}" onchange="updateOcrItemAmount(${index}, this.value)">
+      </div>
+    </div>
+  `}).join('');
+
+  updateOcrTotal();
+}
+
+function toggleOcrItem(index) {
+  ocrItems[index].selected = !ocrItems[index].selected;
+  updateOcrTotal();
+}
+
+function updateOcrItemDesc(index, value) {
+  ocrItems[index].description = value.trim();
+}
+
+function updateOcrItemAmount(index, value) {
+  const amount = parseFloat(value);
+  if (!isNaN(amount) && amount > 0) {
+    ocrItems[index].amount = amount;
+    updateOcrTotal();
+  }
+}
+
+function updateOcrItemCategory(index, value) {
+  if (CATEGORIES.includes(value)) {
+    ocrItems[index].category = value;
+  }
+}
+
+function updateOcrTotal() {
+  const selectedItems = ocrItems.filter(item => item.selected);
+  const total = selectedItems.reduce((sum, item) => sum + item.amount, 0);
+  document.getElementById('ocrTotalAmount').textContent = total.toFixed(2);
+}
+
+function guessCategory(description, merchant) {
+  const desc = description.toLowerCase();
+  const merchantLower = (merchant || '').toLowerCase();
+
+  const defaultCat = CATEGORIES[0] || '其他';
+  
+  const categoryMap = {};
+  CATEGORIES.forEach(cat => {
+    categoryMap[cat.toLowerCase()] = cat;
+  });
+
+  if (categoryMap['餐饮'] && /饭|面|肉|菜|堡|卷|翅|腿|鸡|牛|鱼|虾|锅|饺|包|馒头|饼|肠|粉|米|锅底|毛肚|鸭肠|金针|土豆|宽粉|腰子|串|花生|毛豆|餐|食/.test(desc)) {
+    return categoryMap['餐饮'];
+  }
+  if (categoryMap['酒水'] && /可乐|雪碧|啤酒|酒|奶茶|咖啡|茶|饮料|果汁|矿泉水|牛奶|水/.test(desc)) {
+    return categoryMap['酒水'];
+  }
+  if (categoryMap['甜品'] && /蛋糕|冰淇淋|麦旋风|蛋挞|派|布丁|甜品|饼干|巧克力|糖果|薯片|瓜子|坚果|麦芬/.test(desc)) {
+    return categoryMap['甜品'];
+  }
+  if (categoryMap['服务费'] && /服务费|小料|茶位费|配送费|打包费/.test(desc)) {
+    return categoryMap['服务费'];
+  }
+
+  return defaultCat;
+}
+
+async function addOcrItemsToExpenses() {
+  const selectedItems = ocrItems.filter(item => item.selected && item.description && item.amount > 0);
+
+  if (selectedItems.length === 0) {
+    showToast('请至少选择一个项目', 'error');
+    return;
+  }
+
+  const payerId = document.getElementById('expensePayer').value;
+  if (!payerId) {
+    showToast('请先选择垫付人', 'error');
+    return;
+  }
+
+  const dayId = document.getElementById('expenseDay').value || null;
+
+  try {
+    for (const item of selectedItems) {
+      const category = item.category || guessCategory(item.description, ocrMerchantName);
+      const res = await fetch(`/api/activities/${currentInviteCode}/expenses`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          memberId: payerId,
+          description: item.description,
+          amount: item.amount,
+          category: category,
+          dayId: dayId
+        })
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        showToast(`添加"${item.description}"失败: ${data.error}`, 'error');
+        return;
+      }
+    }
+
+    showToast(`成功添加 ${selectedItems.length} 项支出`, 'success');
+    closeOcrModal();
+    loadActivity();
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+}
+
+function exportPDF() {
+  if (!currentInviteCode) {
+    showToast('缺少邀请码', 'error');
+    return;
+  }
+  showToast('正在生成PDF...', 'info');
+  window.location.href = `/api/activities/${currentInviteCode}/export/pdf`;
+}
+
+function populateExportReport(activityData, settlementData) {
+  const activity = activityData;
+  const settlement = settlementData;
+
+  document.getElementById('reportActivityName').textContent = activity.name;
+  document.getElementById('reportInviteCode').textContent = `邀请码: ${activity.inviteCode}`;
+  document.getElementById('reportDate').textContent = `生成时间: ${new Date().toLocaleString('zh-CN')}`;
+  document.getElementById('reportFooterInviteCode').textContent = `邀请码: ${activity.inviteCode}`;
+
+  document.getElementById('reportTotalAmount').textContent = `¥${settlement.totalAmount.toFixed(2)}`;
+  document.getElementById('reportPerPerson').textContent = `¥${settlement.perPerson ? settlement.perPerson.toFixed(2) : '0.00'}`;
+  document.getElementById('reportMemberCount').textContent = `${settlement.memberCount}人`;
+
+  const sortedExpenses = [...activity.expenses].sort((a, b) =>
+    new Date(b.createdAt) - new Date(a.createdAt)
+  );
+
+  const expenseListEl = document.getElementById('reportExpenseList');
+  if (sortedExpenses.length === 0) {
+    expenseListEl.innerHTML = '<div class="report-transfer-empty">暂无支出记录</div>';
+  } else {
+    expenseListEl.innerHTML = sortedExpenses.map(e => {
+      const category = e.category || '其他';
+      const icon = CATEGORY_ICONS[category] || '📦';
+      const color = CATEGORY_COLORS[category] || '#ccc';
+      return `
+        <div class="report-expense-item">
+          <span class="desc">${escapeHtml(e.description)}</span>
+          <span class="category">
+            <span class="category-tag" style="background: ${color}20; color: ${color}">
+              ${icon} ${escapeHtml(category)}
+            </span>
+          </span>
+          <span class="payer">${escapeHtml(e.memberName)}</span>
+          <span class="amount">¥${e.amount.toFixed(2)}</span>
+        </div>
+      `;
+    }).join('');
+  }
+
+  const totalAmount = activity.expenses.reduce((sum, e) => sum + e.amount, 0);
+  document.getElementById('reportExpenseTotal').textContent = `¥${totalAmount.toFixed(2)}`;
+
+  const categoryStatsEl = document.getElementById('reportCategoryStats');
+  const categoryStats = settlement.categoryStats || [];
+  if (categoryStats.length === 0) {
+    categoryStatsEl.innerHTML = '<div class="report-transfer-empty">暂无分类数据</div>';
+  } else {
+    const maxAmount = Math.max(...categoryStats.map(s => s.amount));
+    categoryStatsEl.innerHTML = categoryStats.map(s => {
+      const color = s.color || CATEGORY_COLORS[s.category] || '#ccc';
+      const icon = CATEGORY_ICONS[s.category] || '📦';
+      const barWidth = maxAmount > 0 ? (s.amount / maxAmount) * 100 : 0;
+      return `
+        <div class="report-category-item">
+          <span class="report-category-color" style="background: ${color}"></span>
+          <span class="report-category-name">${icon} ${escapeHtml(s.category)}</span>
+          <span class="report-category-bar">
+            <span class="report-category-bar-fill" style="width: ${barWidth}%; background: ${color}"></span>
+          </span>
+          <span class="report-category-amount">¥${s.amount.toFixed(2)}</span>
+          <span class="report-category-percentage">${s.percentage.toFixed(1)}%</span>
+        </div>
+      `;
+    }).join('');
+  }
+
+  const balanceListEl = document.getElementById('reportBalanceList');
+  if (settlement.balances.length === 0) {
+    balanceListEl.innerHTML = '<div class="report-transfer-empty">暂无数据</div>';
+  } else {
+    balanceListEl.innerHTML = settlement.balances.map(b => {
+      const isPositive = b.balance > 0.01;
+      const isNegative = b.balance < -0.01;
+      const balanceClass = isPositive ? 'positive' : (isNegative ? 'negative' : 'zero');
+      const balanceText = isPositive
+        ? `+¥${b.balance.toFixed(2)} (应收)`
+        : (isNegative
+          ? `-¥${Math.abs(b.balance).toFixed(2)} (应付)`
+          : `¥0.00`);
+      return `
+        <div class="report-balance-item">
+          <div>
+            <div class="name">${escapeHtml(b.memberName)}</div>
+            <div class="paid">已垫付: ¥${b.paid.toFixed(2)}</div>
+          </div>
+          <div class="balance ${balanceClass}">${balanceText}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  const transferListEl = document.getElementById('reportTransferList');
+  if (settlement.transfers.length === 0) {
+    transferListEl.innerHTML = '<div class="report-transfer-empty">暂无转账需求，账目已平</div>';
+  } else {
+    transferListEl.innerHTML = settlement.transfers.map(t => `
+      <div class="report-transfer-item">
+        <span class="from">${escapeHtml(t.from)}</span>
+        <span class="arrow">→</span>
+        <span class="to">${escapeHtml(t.to)}</span>
+        <span class="amount">¥${t.amount.toFixed(2)}</span>
+      </div>
+    `).join('');
+  }
+}
+
+function exportImage() {
+  if (!currentActivity) {
+    showToast('数据加载中，请稍后再试', 'error');
+    return;
+  }
+
+  const modal = document.getElementById('exportImageModal');
+  const container = document.getElementById('exportImageContainer');
+
+  modal.style.display = 'flex';
+  container.innerHTML = `
+    <div class="export-loading">
+      <div class="loading-spinner"></div>
+      <p>正在生成图片...</p>
+    </div>
+  `;
+  exportImageDataUrl = '';
+
+  loadAllDataForExport().then(result => {
+    if (!result || !result.activity || !result.settlement) {
+      container.innerHTML = `
+        <div class="export-loading">
+          <p style="color: #e74c3c;">数据加载失败，请稍后重试</p>
+        </div>
+      `;
+      showToast('数据加载失败', 'error');
+      return;
+    }
+
+    populateExportReport(result.activity, result.settlement);
+
+    setTimeout(async () => {
+      try {
+        const reportArea = document.getElementById('exportReportArea');
+        const canvas = await html2canvas(reportArea, {
+          scale: 2,
+          useCORS: true,
+          allowTaint: true,
+          backgroundColor: '#ffffff',
+          logging: false,
+          width: 600,
+        });
+
+        exportImageDataUrl = canvas.toDataURL('image/png');
+
+        container.innerHTML = `
+          <img src="${exportImageDataUrl}" alt="结算报表">
+        `;
+      } catch (err) {
+        console.error('生成图片失败:', err);
+        container.innerHTML = `
+          <div class="export-loading">
+            <p style="color: #e74c3c;">生成图片失败，请稍后重试</p>
+          </div>
+        `;
+        showToast('生成图片失败', 'error');
+      }
+    }, 300);
+  }).catch(err => {
+    console.error('加载数据失败:', err);
+    container.innerHTML = `
+      <div class="export-loading">
+        <p style="color: #e74c3c;">数据加载失败，请稍后重试</p>
+      </div>
+    `;
+    showToast('数据加载失败', 'error');
+  });
+}
+
+async function loadAllDataForExport() {
+  try {
+    const res = await fetch(`/api/activities/${currentInviteCode}`);
+    const activityData = await res.json();
+
+    if (!res.ok) {
+      return null;
+    }
+
+    const settlementRes = await fetch(`/api/activities/${currentInviteCode}/settlement`);
+    const settlementData = await settlementRes.json();
+
+    if (!settlementRes.ok) {
+      return null;
+    }
+
+    return {
+      activity: activityData,
+      settlement: settlementData
+    };
+  } catch (err) {
+    console.error(err);
+    return null;
+  }
+}
+
+function closeExportImageModal() {
+  document.getElementById('exportImageModal').style.display = 'none';
+}
+
+function downloadExportImage() {
+  if (!exportImageDataUrl) {
+    showToast('图片生成中，请稍候', 'error');
+    return;
+  }
+
+  const link = document.createElement('a');
+  link.download = `${currentActivity.name || '结算报表'}_长图.png`;
+  link.href = exportImageDataUrl;
+  link.click();
+  showToast('图片已保存', 'success');
+}
+
+window.addEventListener('click', (e) => {
+  const qrModal = document.getElementById('qrModal');
+  const ocrModal = document.getElementById('ocrModal');
+  const exportModal = document.getElementById('exportImageModal');
+  const addDayModal = document.getElementById('addDayModal');
+  const ratioModal = document.getElementById('ratioModal');
+
+  if (e.target === qrModal) closeQrModal();
+  if (e.target === ocrModal) closeOcrModal();
+  if (e.target === exportModal) closeExportImageModal();
+  if (e.target === addDayModal) closeAddDayModal();
+  if (e.target === ratioModal) closeRatioModal();
+});
+
+document.getElementById('ocrFileInput').addEventListener('change', handleOcrFileSelect);
+
+loadActivity();

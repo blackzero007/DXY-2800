@@ -3,38 +3,50 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>聚餐AA制分账工具</title>
+  <title>多场景AA制分账工具</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <div class="container">
     <header>
-      <h1>🍽️ 聚餐AA制分账工具</h1>
-      <p class="subtitle">轻松分摊，快乐聚餐</p>
+      <h1>🎉 多场景AA制分账工具</h1>
+      <p class="subtitle">聚餐、团建、旅行、合租、礼物，轻松分摊</p>
     </header>
 
     <div id="scanNotice" class="scan-notice" style="display:none;">
       <span class="scan-icon">📱</span>
       <div class="scan-text">
-        <strong>扫码加入聚餐</strong>
-        <p>邀请码已自动填入，请在下方输入你的姓名，点击"加入聚餐"即可</p>
+        <strong>扫码加入活动</strong>
+        <p>邀请码已自动填入，请在下方输入你的姓名，点击"加入活动"即可</p>
+      </div>
+    </div>
+
+    <div class="activity-types-section">
+      <h2 class="section-title">选择活动类型</h2>
+      <div class="activity-types-grid" id="activityTypesGrid">
       </div>
     </div>
 
     <div class="card-container">
       <div class="card">
-        <h2>🎉 创建聚餐</h2>
-        <p class="card-desc">发起一场新的聚餐，生成邀请码分享给小伙伴</p>
+        <h2>✨ 创建活动</h2>
+        <p class="card-desc">发起一场新的AA活动，生成邀请码分享给小伙伴</p>
         <form id="createForm">
           <div class="form-group">
-            <label for="dinnerName">聚餐名称</label>
-            <input type="text" id="dinnerName" placeholder="例如：周末聚餐" required>
+            <label for="createActivityType">活动类型</label>
+            <select id="createActivityType">
+            </select>
+          </div>
+          <div id="extraFieldsContainer" class="extra-fields-container"></div>
+          <div class="form-group">
+            <label for="activityName">活动名称</label>
+            <input type="text" id="activityName" placeholder="例如：周末聚餐" required>
           </div>
           <div class="form-group">
             <label for="creatorName">你的姓名</label>
             <input type="text" id="creatorName" placeholder="请输入你的姓名" required>
           </div>
-          <button type="submit" class="btn btn-primary">创建聚餐</button>
+          <button type="submit" class="btn btn-primary" id="createBtn">创建活动</button>
         </form>
       </div>
 
@@ -43,8 +55,8 @@
       </div>
 
       <div class="card">
-        <h2>🤝 加入聚餐</h2>
-        <p class="card-desc">输入邀请码，加入已有的聚餐</p>
+        <h2>🤝 加入活动</h2>
+        <p class="card-desc">输入邀请码，加入已有的AA活动</p>
         <form id="joinForm">
           <div class="form-group">
             <label for="inviteCode">邀请码</label>
@@ -54,7 +66,7 @@
             <label for="joinName">你的姓名</label>
             <input type="text" id="joinName" placeholder="请输入你的姓名" required>
           </div>
-          <button type="submit" class="btn btn-secondary">加入聚餐</button>
+          <button type="submit" class="btn btn-secondary">加入活动</button>
         </form>
       </div>
     </div>

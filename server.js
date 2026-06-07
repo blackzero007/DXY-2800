@@ -6,6 +6,7 @@ const QRCode = require('qrcode');
 const store = require('./store');
 const { calculateSettlement } = require('./settlement');
 const { generateSettlementPDF } = require('./pdfGenerator');
+const { getAllActivityTypes, getActivityType } = require('./activityTypes');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -15,6 +16,319 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
+app.get('/api/activity-types', (req, res) => {
+  try {
+    const types = getAllActivityTypes();
+    res.json(types);
+  } catch (err) {
+    console.error('获取活动类型失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.post('/api/activities', (req, res) => {
+  try {
+    const { type, name, creatorName, extraFields } = req.body;
+
+    if (!name || !creatorName) {
+      return res.status(400).json({ error: '活动名称和创建者姓名不能为空' });
+    }
+
+    const activityType = type || 'dinner';
+    const activity = store.createActivity(
+      activityType,
+      name.trim(),
+      creatorName.trim(),
+      extraFields || {}
+    );
+    res.json(activity);
+  } catch (err) {
+    console.error('创建活动失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.get('/api/activities/:inviteCode', (req, res) => {
+  try {
+    const { inviteCode } = req.params;
+    const activity = store.getActivity(inviteCode.toUpperCase());
+
+    if (!activity) {
+      return res.status(404).json({ error: '活动不存在，请检查邀请码' });
+    }
+
+    res.json(activity);
+  } catch (err) {
+    console.error('获取活动信息失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.get('/api/activities/:inviteCode/qrcode', async (req, res) => {
+  try {
+    const { inviteCode } = req.params;
+    const activity = store.getActivity(inviteCode.toUpperCase());
+
+    if (!activity) {
+      return res.status(404).json({ error: '活动不存在' });
+    }
+
+    const protocol = req.protocol;
+    const host = req.get('host');
+    const inviteUrl = `${protocol}://${host}/?code=${inviteCode.toUpperCase()}`;
+
+    const qrDataUrl = await QRCode.toDataURL(inviteUrl, {
+      width: 300,
+      margin: 2,
+      color: {
+        dark: '#333333',
+        light: '#ffffff'
+      }
+    });
+
+    res.json({ qrCode: qrDataUrl, inviteUrl });
+  } catch (err) {
+    console.error('生成二维码失败:', err);
+    res.status(500).json({ error: '生成二维码失败' });
+  }
+});
+
+app.post('/api/activities/:inviteCode/join', (req, res) => {
+  try {
+    const { inviteCode } = req.params;
+    const { memberName } = req.body;
+
+    if (!memberName) {
+      return res.status(400).json({ error: '姓名不能为空' });
+    }
+
+    const result = store.joinActivity(inviteCode.toUpperCase(), memberName.trim());
+
+    if (!result) {
+      return res.status(404).json({ error: '活动不存在，请检查邀请码' });
+    }
+
+    res.json(result);
+  } catch (err) {
+    console.error('加入活动失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.post('/api/activities/:inviteCode/expenses', (req, res) => {
+  try {
+    const { inviteCode } = req.params;
+    const { memberId, description, amount, category, dayId } = req.body;
+
+    if (!memberId || !description || amount === undefined || amount === null) {
+      return res.status(400).json({ error: '成员ID、描述和金额不能为空' });
+    }
+
+    const numAmount = parseFloat(amount);
+    if (isNaN(numAmount) || numAmount <= 0) {
+      return res.status(400).json({ error: '金额必须是有效的正数' });
+    }
+
+    const expense = store.addExpense(
+      inviteCode.toUpperCase(),
+      memberId,
+      description.trim(),
+      numAmount,
+      category,
+      dayId || null
+    );
+
+    if (!expense) {
+      return res.status(404).json({ error: '活动或成员不存在' });
+    }
+
+    res.json(expense);
+  } catch (err) {
+    console.error('添加支出失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.delete('/api/activities/:inviteCode/expenses/:expenseId', (req, res) => {
+  try {
+    const { inviteCode, expenseId } = req.params;
+    const success = store.deleteExpense(inviteCode.toUpperCase(), expenseId);
+
+    if (!success) {
+      return res.status(404).json({ error: '支出记录不存在' });
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error('删除支出失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.get('/api/activities/:inviteCode/settlement', (req, res) => {
+  try {
+    const { inviteCode } = req.params;
+    const activity = store.getActivity(inviteCode.toUpperCase());
+
+    if (!activity) {
+      return res.status(404).json({ error: '活动不存在' });
+    }
+
+    const settlement = calculateSettlement(activity);
+    res.json(settlement);
+  } catch (err) {
+    console.error('计算结算失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.post('/api/activities/:inviteCode/transfers/:transferKey/confirm', (req, res) => {
+  try {
+    const { inviteCode, transferKey } = req.params;
+    const { memberId, memberName } = req.body;
+
+    if (!memberId || !memberName) {
+      return res.status(400).json({ error: '成员信息不完整' });
+    }
+
+    const activity = store.getActivity(inviteCode.toUpperCase());
+    if (!activity) {
+      return res.status(404).json({ error: '活动不存在' });
+    }
+
+    const member = activity.members.find(m => m.id === memberId);
+    if (!member) {
+      return res.status(404).json({ error: '成员不存在' });
+    }
+
+    const result = store.confirmTransfer(
+      inviteCode.toUpperCase(),
+      transferKey,
+      memberId,
+      memberName
+    );
+
+    if (!result) {
+      return res.status(500).json({ error: '确认失败' });
+    }
+
+    res.json(result);
+  } catch (err) {
+    console.error('确认转账失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.post('/api/activities/:inviteCode/transfers/:transferKey/unconfirm', (req, res) => {
+  try {
+    const { inviteCode, transferKey } = req.params;
+
+    const activity = store.getActivity(inviteCode.toUpperCase());
+    if (!activity) {
+      return res.status(404).json({ error: '活动不存在' });
+    }
+
+    const success = store.unconfirmTransfer(inviteCode.toUpperCase(), transferKey);
+
+    if (!success) {
+      return res.status(404).json({ error: '转账确认记录不存在' });
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error('取消确认失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.get('/api/activities/:inviteCode/export/pdf', async (req, res) => {
+  try {
+    const { inviteCode } = req.params;
+    const activity = store.getActivity(inviteCode.toUpperCase());
+
+    if (!activity) {
+      return res.status(404).json({ error: '活动不存在' });
+    }
+
+    const pdfBuffer = await generateSettlementPDF(activity);
+    const fileName = encodeURIComponent(`${activity.name}_结算报表.pdf`);
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+
+    res.send(pdfBuffer);
+  } catch (err) {
+    console.error('生成PDF失败:', err);
+    res.status(500).json({ error: '生成PDF失败' });
+  }
+});
+
+app.post('/api/activities/:inviteCode/days', (req, res) => {
+  try {
+    const { inviteCode } = req.params;
+    const { dayName, dayDate } = req.body;
+
+    if (!dayName) {
+      return res.status(400).json({ error: '日期名称不能为空' });
+    }
+
+    const day = store.addDay(inviteCode.toUpperCase(), dayName.trim(), dayDate || null);
+
+    if (!day) {
+      return res.status(400).json({ error: '该活动类型不支持按天分组' });
+    }
+
+    res.json(day);
+  } catch (err) {
+    console.error('添加日期失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.delete('/api/activities/:inviteCode/days/:dayId', (req, res) => {
+  try {
+    const { inviteCode, dayId } = req.params;
+    const success = store.deleteDay(inviteCode.toUpperCase(), dayId);
+
+    if (!success) {
+      return res.status(404).json({ error: '日期不存在' });
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error('删除日期失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.put('/api/activities/:inviteCode/members/:memberId/ratio', (req, res) => {
+  try {
+    const { inviteCode, memberId } = req.params;
+    const { ratio } = req.body;
+
+    if (ratio === undefined || ratio === null) {
+      return res.status(400).json({ error: '分摊比例不能为空' });
+    }
+
+    const numRatio = parseFloat(ratio);
+    if (isNaN(numRatio) || numRatio <= 0) {
+      return res.status(400).json({ error: '分摊比例必须是有效的正数' });
+    }
+
+    const member = store.updateMemberRatio(inviteCode.toUpperCase(), memberId, numRatio);
+
+    if (!member) {
+      return res.status(400).json({ error: '该活动类型不支持自定义比例' });
+    }
+
+    res.json(member);
+  } catch (err) {
+    console.error('更新分摊比例失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
 app.post('/api/dinners', (req, res) => {
   try {
     const { name, creatorName } = req.body;
@@ -23,7 +337,7 @@ app.post('/api/dinners', (req, res) => {
       return res.status(400).json({ error: '聚餐名称和创建者姓名不能为空' });
     }
 
-    const dinner = store.createDinner(name.trim(), creatorName.trim());
+    const dinner = store.createActivity('dinner', name.trim(), creatorName.trim());
     res.json(dinner);
   } catch (err) {
     console.error('创建聚餐失败:', err);
@@ -34,7 +348,7 @@ app.post('/api/dinners', (req, res) => {
 app.get('/api/dinners/:inviteCode', (req, res) => {
   try {
     const { inviteCode } = req.params;
-    const dinner = store.getDinner(inviteCode.toUpperCase());
+    const dinner = store.getActivity(inviteCode.toUpperCase());
 
     if (!dinner) {
       return res.status(404).json({ error: '聚餐不存在，请检查邀请码' });
@@ -50,7 +364,7 @@ app.get('/api/dinners/:inviteCode', (req, res) => {
 app.get('/api/dinners/:inviteCode/qrcode', async (req, res) => {
   try {
     const { inviteCode } = req.params;
-    const dinner = store.getDinner(inviteCode.toUpperCase());
+    const dinner = store.getActivity(inviteCode.toUpperCase());
 
     if (!dinner) {
       return res.status(404).json({ error: '聚餐不存在' });
@@ -85,7 +399,7 @@ app.post('/api/dinners/:inviteCode/join', (req, res) => {
       return res.status(400).json({ error: '姓名不能为空' });
     }
 
-    const result = store.joinDinner(inviteCode.toUpperCase(), memberName.trim());
+    const result = store.joinActivity(inviteCode.toUpperCase(), memberName.trim());
 
     if (!result) {
       return res.status(404).json({ error: '聚餐不存在，请检查邀请码' });
@@ -150,7 +464,7 @@ app.delete('/api/dinners/:inviteCode/expenses/:expenseId', (req, res) => {
 app.get('/api/dinners/:inviteCode/settlement', (req, res) => {
   try {
     const { inviteCode } = req.params;
-    const dinner = store.getDinner(inviteCode.toUpperCase());
+    const dinner = store.getActivity(inviteCode.toUpperCase());
 
     if (!dinner) {
       return res.status(404).json({ error: '聚餐不存在' });
@@ -173,7 +487,7 @@ app.post('/api/dinners/:inviteCode/transfers/:transferKey/confirm', (req, res) =
       return res.status(400).json({ error: '成员信息不完整' });
     }
 
-    const dinner = store.getDinner(inviteCode.toUpperCase());
+    const dinner = store.getActivity(inviteCode.toUpperCase());
     if (!dinner) {
       return res.status(404).json({ error: '聚餐不存在' });
     }
@@ -205,7 +519,7 @@ app.post('/api/dinners/:inviteCode/transfers/:transferKey/unconfirm', (req, res)
   try {
     const { inviteCode, transferKey } = req.params;
 
-    const dinner = store.getDinner(inviteCode.toUpperCase());
+    const dinner = store.getActivity(inviteCode.toUpperCase());
     if (!dinner) {
       return res.status(404).json({ error: '聚餐不存在' });
     }
@@ -226,7 +540,7 @@ app.post('/api/dinners/:inviteCode/transfers/:transferKey/unconfirm', (req, res)
 app.get('/api/dinners/:inviteCode/export/pdf', async (req, res) => {
   try {
     const { inviteCode } = req.params;
-    const dinner = store.getDinner(inviteCode.toUpperCase());
+    const dinner = store.getActivity(inviteCode.toUpperCase());
 
     if (!dinner) {
       return res.status(404).json({ error: '聚餐不存在' });
@@ -439,5 +753,6 @@ app.get('/', (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`聚餐分账工具服务已启动: http://localhost:${PORT}`);
+  console.log(`AA制分账工具服务已启动: http://localhost:${PORT}`);
+  console.log(`支持多种活动类型：聚餐、团建、旅行、合租分摊、礼物拼单`);
 });
