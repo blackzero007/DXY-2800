@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>聚餐详情 - 聚餐AA制分账工具</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="container">
+    <header class="detail-header">
+      <button class="btn-back" onclick="goBack()">← 返回</button>
+      <h1 id="dinnerTitle">加载中...</h1>
+      <div class="invite-code-box">
+        <span class="label">邀请码:</span>
+        <span id="inviteCodeDisplay" class="code">-</span>
+        <button class="btn-copy" onclick="copyInviteCode()" title="复制邀请码">📋</button>
+      </div>
+    </header>
+
+    <div class="detail-content">
+      <div class="card member-card">
+        <h2>👥 成员 (<span id="memberCount">0</span>人)</h2>
+        <div id="memberList" class="member-list">
+          <p class="empty">暂无成员</p>
+        </div>
+      </div>
+
+      <div class="card expense-card">
+        <div class="card-header">
+          <h2>💰 支出记录</h2>
+          <span class="total-amount">总计: ¥<span id="totalAmount">0.00</span></span>
+        </div>
+
+        <form id="expenseForm" class="expense-form">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="expenseDesc">支出描述</label>
+              <input type="text" id="expenseDesc" placeholder="例如：餐费" required>
+            </div>
+            <div class="form-group">
+              <label for="expenseAmount">金额 (¥)</label>
+              <input type="number" id="expenseAmount" step="0.01" min="0.01" placeholder="0.00" required>
+            </div>
+            <div class="form-group">
+              <label for="expensePayer">垫付人</label>
+              <select id="expensePayer" required></select>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary">添加支出</button>
+        </form>
+
+        <div id="expenseList" class="expense-list">
+          <p class="empty">暂无支出记录</p>
+        </div>
+      </div>
+
+      <div class="card settlement-card">
+        <h2>📊 结算结果</h2>
+        <div class="settlement-summary">
+          <div class="summary-item">
+            <span class="label">总金额</span>
+            <span class="value">¥<span id="settlementTotal">0.00</span></span>
+          </div>
+          <div class="summary-item">
+            <span class="label">人均金额</span>
+            <span class="value">¥<span id="settlementPerPerson">0.00</span></span>
+          </div>
+          <div class="summary-item">
+            <span class="label">转账次数</span>
+            <span class="value"><span id="transferCount">0</span> 次</span>
+          </div>
+        </div>
+
+        <h3>个人明细</h3>
+        <div id="balanceList" class="balance-list">
+          <p class="empty">暂无数据</p>
+        </div>
+
+        <h3>💸 转账方案</h3>
+        <div id="transferList" class="transfer-list">
+          <p class="empty">暂无转账需求</p>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+  </div>
+
+  <script src="/dinner.js"></script>
+</body>
+</html>

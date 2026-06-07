@@ -1,0 +1,18 @@
+{
+  "name": "dinner-splitter",
+  "version": "1.0.0",
+  "description": "聚餐AA制分账工具",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": ["dinner", "split", "bill", "aa"],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.18.2",
+    "uuid": "^9.0.0"
+  }
+}
