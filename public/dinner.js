@@ -743,8 +743,8 @@ function exportPDF() {
   window.location.href = `/api/dinners/${currentInviteCode}/export/pdf`;
 }
 
-function populateExportReport(settlementData) {
-  const dinner = currentDinner;
+function populateExportReport(dinnerData, settlementData) {
+  const dinner = dinnerData;
   const settlement = settlementData;
 
   document.getElementById('reportDinnerName').textContent = dinner.name;
@@ -868,8 +868,8 @@ function exportImage() {
   `;
   exportImageDataUrl = '';
 
-  loadSettlementForExport().then(settlement => {
-    if (!settlement) {
+  loadAllDataForExport().then(result => {
+    if (!result || !result.dinner || !result.settlement) {
       container.innerHTML = `
         <div class="export-loading">
           <p style="color: #e74c3c;">数据加载失败，请稍后重试</p>
@@ -879,7 +879,7 @@ function exportImage() {
       return;
     }
 
-    populateExportReport(settlement);
+    populateExportReport(result.dinner, result.settlement);
 
     setTimeout(async () => {
       try {
@@ -909,7 +909,7 @@ function exportImage() {
       }
     }, 300);
   }).catch(err => {
-    console.error('加载结算数据失败:', err);
+    console.error('加载数据失败:', err);
     container.innerHTML = `
       <div class="export-loading">
         <p style="color: #e74c3c;">数据加载失败，请稍后重试</p>
@@ -919,14 +919,24 @@ function exportImage() {
   });
 }
 
-async function loadSettlementForExport() {
+async function loadAllDataForExport() {
   try {
-    const res = await fetch(`/api/dinners/${currentInviteCode}/settlement`);
-    const data = await res.json();
-    if (!res.ok) {
+    const [dinnerRes, settlementRes] = await Promise.all([
+      fetch(`/api/dinners/${currentInviteCode}`),
+      fetch(`/api/dinners/${currentInviteCode}/settlement`)
+    ]);
+
+    const dinnerData = await dinnerRes.json();
+    const settlementData = await settlementRes.json();
+
+    if (!dinnerRes.ok || !settlementRes.ok) {
       return null;
     }
-    return data;
+
+    return {
+      dinner: dinnerData,
+      settlement: settlementData
+    };
   } catch (err) {
     console.error(err);
     return null;
