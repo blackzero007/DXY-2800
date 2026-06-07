@@ -1,7 +1,7 @@
 const CATEGORIES = ['餐饮', '酒水', '甜品', '服务费', '其他'];
 
 function calculateSettlement(dinner) {
-  const { members, expenses } = dinner;
+  const { members, expenses, transferConfirmations } = dinner;
   const memberCount = members.length;
 
   if (memberCount === 0) {
@@ -27,7 +27,7 @@ function calculateSettlement(dinner) {
     };
   });
 
-  const transfers = calculateMinTransfers(balances);
+  const transfers = calculateMinTransfers(balances, transferConfirmations || {});
 
   return {
     totalAmount: parseFloat(totalAmount.toFixed(2)),
@@ -74,7 +74,7 @@ function calculateCategoryStats(expenses, totalAmount) {
   return result;
 }
 
-function calculateMinTransfers(balances) {
+function calculateMinTransfers(balances, confirmations = {}) {
   const debtors = [];
   const creditors = [];
 
@@ -100,12 +100,18 @@ function calculateMinTransfers(balances) {
     const amount = Math.min(debtor.balance, creditor.balance);
 
     if (amount > 0.01) {
+      const transferKey = `${debtor.memberId}_${creditor.memberId}`;
+      const confirmation = confirmations[transferKey];
       transfers.push({
+        key: transferKey,
         from: debtor.memberName,
         fromId: debtor.memberId,
         to: creditor.memberName,
         toId: creditor.memberId,
-        amount: parseFloat(amount.toFixed(2))
+        amount: parseFloat(amount.toFixed(2)),
+        confirmed: confirmation ? confirmation.confirmed : false,
+        confirmedBy: confirmation ? confirmation.confirmedBy : null,
+        confirmedAt: confirmation ? confirmation.confirmedAt : null
       });
     }
 

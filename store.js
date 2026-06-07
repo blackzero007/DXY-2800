@@ -79,6 +79,10 @@ function getDinner(inviteCode) {
     });
   }
 
+  if (!dinner.transferConfirmations) {
+    dinner.transferConfirmations = {};
+  }
+
   return dinner;
 }
 
@@ -153,10 +157,52 @@ function deleteExpense(inviteCode, expenseId) {
   return true;
 }
 
+function confirmTransfer(inviteCode, transferKey, memberId, memberName) {
+  const dinners = readDinners();
+  const dinner = dinners[inviteCode];
+  if (!dinner) {
+    return null;
+  }
+
+  if (!dinner.transferConfirmations) {
+    dinner.transferConfirmations = {};
+  }
+
+  dinner.transferConfirmations[transferKey] = {
+    confirmed: true,
+    confirmedBy: {
+      memberId,
+      memberName
+    },
+    confirmedAt: new Date().toISOString()
+  };
+
+  writeDinners(dinners);
+  return dinner.transferConfirmations[transferKey];
+}
+
+function unconfirmTransfer(inviteCode, transferKey) {
+  const dinners = readDinners();
+  const dinner = dinners[inviteCode];
+  if (!dinner || !dinner.transferConfirmations) {
+    return false;
+  }
+
+  if (!dinner.transferConfirmations[transferKey]) {
+    return false;
+  }
+
+  delete dinner.transferConfirmations[transferKey];
+  writeDinners(dinners);
+  return true;
+}
+
 module.exports = {
   createDinner,
   getDinner,
   joinDinner,
   addExpense,
-  deleteExpense
+  deleteExpense,
+  confirmTransfer,
+  unconfirmTransfer
 };

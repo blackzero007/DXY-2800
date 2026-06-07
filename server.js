@@ -164,6 +164,65 @@ app.get('/api/dinners/:inviteCode/settlement', (req, res) => {
   }
 });
 
+app.post('/api/dinners/:inviteCode/transfers/:transferKey/confirm', (req, res) => {
+  try {
+    const { inviteCode, transferKey } = req.params;
+    const { memberId, memberName } = req.body;
+
+    if (!memberId || !memberName) {
+      return res.status(400).json({ error: '成员信息不完整' });
+    }
+
+    const dinner = store.getDinner(inviteCode.toUpperCase());
+    if (!dinner) {
+      return res.status(404).json({ error: '聚餐不存在' });
+    }
+
+    const member = dinner.members.find(m => m.id === memberId);
+    if (!member) {
+      return res.status(404).json({ error: '成员不存在' });
+    }
+
+    const result = store.confirmTransfer(
+      inviteCode.toUpperCase(),
+      transferKey,
+      memberId,
+      memberName
+    );
+
+    if (!result) {
+      return res.status(500).json({ error: '确认失败' });
+    }
+
+    res.json(result);
+  } catch (err) {
+    console.error('确认转账失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.post('/api/dinners/:inviteCode/transfers/:transferKey/unconfirm', (req, res) => {
+  try {
+    const { inviteCode, transferKey } = req.params;
+
+    const dinner = store.getDinner(inviteCode.toUpperCase());
+    if (!dinner) {
+      return res.status(404).json({ error: '聚餐不存在' });
+    }
+
+    const success = store.unconfirmTransfer(inviteCode.toUpperCase(), transferKey);
+
+    if (!success) {
+      return res.status(404).json({ error: '转账确认记录不存在' });
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error('取消确认失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
 app.get('/api/dinners/:inviteCode/export/pdf', async (req, res) => {
   try {
     const { inviteCode } = req.params;

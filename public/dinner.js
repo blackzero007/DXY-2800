@@ -25,7 +25,7 @@ const CATEGORY_ICONS = {
 };
 
 function calculateSettlement(dinner) {
-  const { members, expenses } = dinner;
+  const { members, expenses, transferConfirmations } = dinner;
   const memberCount = members.length;
 
   if (memberCount === 0) {
@@ -51,7 +51,7 @@ function calculateSettlement(dinner) {
     };
   });
 
-  const transfers = calculateMinTransfers(balances);
+  const transfers = calculateMinTransfers(balances, transferConfirmations || {});
 
   return {
     totalAmount: parseFloat(totalAmount.toFixed(2)),
@@ -98,7 +98,7 @@ function calculateCategoryStats(expenses, totalAmount) {
   return result;
 }
 
-function calculateMinTransfers(balances) {
+function calculateMinTransfers(balances, confirmations = {}) {
   const debtors = [];
   const creditors = [];
 
@@ -124,12 +124,18 @@ function calculateMinTransfers(balances) {
     const amount = Math.min(debtor.balance, creditor.balance);
 
     if (amount > 0.01) {
+      const transferKey = `${debtor.memberId}_${creditor.memberId}`;
+      const confirmation = confirmations[transferKey];
       transfers.push({
+        key: transferKey,
         from: debtor.memberName,
         fromId: debtor.memberId,
         to: creditor.memberName,
         toId: creditor.memberId,
-        amount: parseFloat(amount.toFixed(2))
+        amount: parseFloat(amount.toFixed(2)),
+        confirmed: confirmation ? confirmation.confirmed : false,
+        confirmedBy: confirmation ? confirmation.confirmedBy : null,
+        confirmedAt: confirmation ? confirmation.confirmedAt : null
       });
     }
 
@@ -334,15 +340,115 @@ function renderSettlement(data) {
   const transferList = document.getElementById('transferList');
   if (data.transfers.length === 0) {
     transferList.innerHTML = '<p class="empty">暂无转账需求</p>';
-  } else {
-    transferList.innerHTML = data.transfers.map(t => `
-      <div class="transfer-item">
-        <span class="from">${escapeHtml(t.from)}</span>
-        <span class="arrow">→</span>
-        <span class="to">${escapeHtml(t.to)}</span>
-        <span class="amount">¥${t.amount.toFixed(2)}</span>
+    return;
+  }
+
+  const totalTransfers = data.transfers.length;
+  const confirmedTransfers = data.transfers.filter(t => t.confirmed).length;
+  const progressPercent = totalTransfers > 0 ? (confirmedTransfers / totalTransfers) * 100 : 0;
+
+  const pendingFromMembers = [...new Set(data.transfers.filter(t => !t.confirmed).map(t => t.from))];
+  const pendingToMembers = [...new Set(data.transfers.filter(t => !t.confirmed).map(t => t.to))];
+
+  const isParticipant = (t) => t.fromId === memberId || t.toId === memberId;
+
+  transferList.innerHTML = `
+    <div class="payment-progress-section">
+      <div class="progress-header">
+        <span class="progress-title">付款进度</span>
+        <span class="progress-text">${confirmedTransfers}/${totalTransfers} 笔已完成</span>
       </div>
-    `).join('');
+      <div class="progress-bar">
+        <div class="progress-fill" style="width: ${progressPercent}%"></div>
+      </div>
+      ${pendingFromMembers.length > 0 ? `
+        <div class="pending-info">
+          <span class="pending-label">待付款:</span>
+          <span class="pending-names">${pendingFromMembers.map(name => escapeHtml(name)).join('、')}</span>
+        </div>
+      ` : ''}
+    </div>
+    ${data.transfers.map(t => `
+      <div class="transfer-item ${t.confirmed ? 'confirmed' : ''} ${isParticipant(t) ? 'my-transfer' : ''}">
+        <div class="transfer-main">
+          <span class="from">${escapeHtml(t.from)}</span>
+          <span class="arrow">→</span>
+          <span class="to">${escapeHtml(t.to)}</span>
+          <span class="amount">¥${t.amount.toFixed(2)}</span>
+        </div>
+        <div class="transfer-actions">
+          ${t.confirmed
+            ? `
+              <span class="confirmed-badge">
+                ✅ 已确认
+                ${t.confirmedBy ? `<span class="confirmed-by">(${escapeHtml(t.confirmedBy.memberName)})</span>` : ''}
+              </span>
+              <button class="btn btn-unconfirm" onclick="unconfirmTransfer('${t.key}')" title="取消确认">撤销</button>
+            `
+            : `
+              <button class="btn btn-confirm" onclick="confirmTransfer('${t.key}')">
+                ✓ 确认已付款
+              </button>
+            `
+          }
+        </div>
+      </div>
+    `).join('')}
+  `;
+}
+
+async function confirmTransfer(transferKey) {
+  if (!memberId || !memberName) {
+    showToast('请先加入聚餐', 'error');
+    return;
+  }
+
+  try {
+    const res = await fetch(`/api/dinners/${currentInviteCode}/transfers/${transferKey}/confirm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        memberId,
+        memberName
+      })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      showToast(data.error || '确认失败', 'error');
+      return;
+    }
+
+    showToast('已确认付款', 'success');
+    loadSettlement();
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+}
+
+async function unconfirmTransfer(transferKey) {
+  if (!confirm('确定要取消该笔转账的确认吗？')) return;
+
+  try {
+    const res = await fetch(`/api/dinners/${currentInviteCode}/transfers/${transferKey}/unconfirm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      showToast(data.error || '取消失败', 'error');
+      return;
+    }
+
+    showToast('已取消确认', 'success');
+    loadSettlement();
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
   }
 }
 
