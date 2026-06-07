@@ -5,6 +5,7 @@ const fs = require('fs');
 const QRCode = require('qrcode');
 const store = require('./store');
 const { calculateSettlement } = require('./settlement');
+const { generateSettlementPDF } = require('./pdfGenerator');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -160,6 +161,29 @@ app.get('/api/dinners/:inviteCode/settlement', (req, res) => {
   } catch (err) {
     console.error('计算结算失败:', err);
     res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.get('/api/dinners/:inviteCode/export/pdf', async (req, res) => {
+  try {
+    const { inviteCode } = req.params;
+    const dinner = store.getDinner(inviteCode.toUpperCase());
+
+    if (!dinner) {
+      return res.status(404).json({ error: '聚餐不存在' });
+    }
+
+    const pdfBuffer = await generateSettlementPDF(dinner);
+    const fileName = encodeURIComponent(`${dinner.name}_结算报表.pdf`);
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+
+    res.send(pdfBuffer);
+  } catch (err) {
+    console.error('生成PDF失败:', err);
+    res.status(500).json({ error: '生成PDF失败' });
   }
 });
 

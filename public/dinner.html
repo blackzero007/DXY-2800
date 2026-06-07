@@ -83,8 +83,14 @@
         </div>
       </div>
 
-      <div class="card settlement-card">
-        <h2>📊 结算结果</h2>
+      <div class="card settlement-card" id="settlementCard">
+        <div class="card-header">
+          <h2>📊 结算结果</h2>
+          <div class="export-buttons">
+            <button class="btn-export" onclick="exportPDF()" title="导出PDF">📄 PDF</button>
+            <button class="btn-export" onclick="exportImage()" title="导出图片">🖼️ 图片</button>
+          </div>
+        </div>
         <div class="settlement-summary">
           <div class="summary-item">
             <span class="label">总金额</span>
@@ -186,9 +192,28 @@
         </div>
       </div>
     </div>
+
+    <div id="exportImageModal" class="modal">
+      <div class="modal-content export-image-modal">
+        <span class="modal-close" onclick="closeExportImageModal()">&times;</span>
+        <h3>🖼️ 结算报表长图</h3>
+        <p class="export-tip">长按图片可保存，或点击下方按钮下载</p>
+        <div id="exportImageContainer" class="export-image-container">
+          <div class="export-loading">
+            <div class="loading-spinner"></div>
+            <p>正在生成图片...</p>
+          </div>
+        </div>
+        <div class="export-actions">
+          <button class="btn btn-secondary" onclick="closeExportImageModal()">关闭</button>
+          <button class="btn btn-primary" onclick="downloadExportImage()">💾 保存图片</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="/dinner.js"></script>
 </body>
 </html>

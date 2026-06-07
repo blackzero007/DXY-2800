@@ -1169,3 +1169,107 @@ header h1 {
     align-items: flex-start;
   }
 }
+
+.export-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-export {
+  padding: 8px 16px;
+  border: 2px solid #667eea;
+  border-radius: 8px;
+  background: white;
+  color: #667eea;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.btn-export:hover {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+.export-image-modal {
+  max-width: 500px;
+  text-align: center;
+}
+
+.export-image-modal h3 {
+  font-size: 1.3rem;
+  margin-bottom: 8px;
+  color: #333;
+}
+
+.export-tip {
+  color: #888;
+  margin-bottom: 20px;
+  font-size: 0.9rem;
+}
+
+.export-image-container {
+  background: #f8f9fa;
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 20px;
+  max-height: 60vh;
+  overflow-y: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.export-image-container img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.export-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 30px 20px;
+}
+
+.export-loading p {
+  color: #888;
+  font-size: 0.9rem;
+}
+
+.export-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.export-actions .btn {
+  flex: 1;
+  margin-top: 0;
+}
+
+@media (max-width: 768px) {
+  .export-buttons {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .btn-export {
+    padding: 6px 12px;
+    font-size: 0.8rem;
+  }
+
+  .card-header {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .card-header h2 {
+    font-size: 1.2rem;
+  }
+}

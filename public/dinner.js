@@ -6,6 +6,7 @@ let currentQrUrl = '';
 let currentCategoryFilter = 'all';
 let pieChart = null;
 let barChart = null;
+let exportImageDataUrl = '';
 
 const CATEGORIES = ['餐饮', '酒水', '甜品', '服务费', '其他'];
 const CATEGORY_COLORS = {
@@ -732,3 +733,83 @@ document.getElementById('ocrFileInput').addEventListener('change', handleOcrFile
 
 loadDinner();
 initCategoryFilter();
+
+function exportPDF() {
+  if (!currentInviteCode) {
+    showToast('缺少邀请码', 'error');
+    return;
+  }
+  showToast('正在生成PDF...', 'info');
+  window.location.href = `/api/dinners/${currentInviteCode}/export/pdf`;
+}
+
+function exportImage() {
+  if (!currentDinner) {
+    showToast('数据加载中，请稍后再试', 'error');
+    return;
+  }
+
+  const modal = document.getElementById('exportImageModal');
+  const container = document.getElementById('exportImageContainer');
+
+  modal.style.display = 'flex';
+  container.innerHTML = `
+    <div class="export-loading">
+      <div class="loading-spinner"></div>
+      <p>正在生成图片...</p>
+    </div>
+  `;
+  exportImageDataUrl = '';
+
+  const card = document.getElementById('settlementCard');
+
+  setTimeout(async () => {
+    try {
+      const canvas = await html2canvas(card, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+      });
+
+      exportImageDataUrl = canvas.toDataURL('image/png');
+
+      container.innerHTML = `
+        <img src="${exportImageDataUrl}" alt="结算报表">
+      `;
+    } catch (err) {
+      console.error('生成图片失败:', err);
+      container.innerHTML = `
+        <div class="export-loading">
+          <p style="color: #e74c3c;">生成图片失败，请稍后重试</p>
+        </div>
+      `;
+      showToast('生成图片失败', 'error');
+    }
+  }, 300);
+}
+
+function closeExportImageModal() {
+  document.getElementById('exportImageModal').style.display = 'none';
+}
+
+function downloadExportImage() {
+  if (!exportImageDataUrl) {
+    showToast('图片生成中，请稍候', 'error');
+    return;
+  }
+
+  const link = document.createElement('a');
+  link.download = `${currentDinner.name || '结算报表'}_长图.png`;
+  link.href = exportImageDataUrl;
+  link.click();
+  showToast('图片已保存', 'success');
+}
+
+window.addEventListener('click', (e) => {
+  const exportModal = document.getElementById('exportImageModal');
+  if (e.target === exportModal) {
+    closeExportImageModal();
+  }
+});
