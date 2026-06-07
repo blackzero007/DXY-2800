@@ -210,6 +210,71 @@
         </div>
       </div>
     </div>
+
+    <div id="exportReportArea" class="export-report-area" style="position: fixed; left: -9999px; top: 0; width: 600px; z-index: -1;">
+      <div class="report-header">
+        <div class="report-title">📊 聚餐结算报表</div>
+        <div class="report-subtitle" id="reportDinnerName">-</div>
+        <div class="report-meta">
+          <span id="reportInviteCode">邀请码: -</span>
+          <span id="reportDate">生成时间: -</span>
+        </div>
+      </div>
+
+      <div class="report-summary">
+        <div class="report-summary-item">
+          <span class="label">总金额</span>
+          <span class="value" id="reportTotalAmount">¥0.00</span>
+        </div>
+        <div class="report-summary-item">
+          <span class="label">人均金额</span>
+          <span class="value" id="reportPerPerson">¥0.00</span>
+        </div>
+        <div class="report-summary-item">
+          <span class="label">参与人数</span>
+          <span class="value" id="reportMemberCount">0人</span>
+        </div>
+      </div>
+
+      <div class="report-section">
+        <h3 class="report-section-title">💰 支出明细</h3>
+        <div class="report-table-header">
+          <span class="col-desc">项目</span>
+          <span class="col-category">分类</span>
+          <span class="col-payer">垫付人</span>
+          <span class="col-amount">金额</span>
+        </div>
+        <div id="reportExpenseList" class="report-expense-list">
+        </div>
+        <div class="report-total-row">
+          <span>合计</span>
+          <span id="reportExpenseTotal">¥0.00</span>
+        </div>
+      </div>
+
+      <div class="report-section">
+        <h3 class="report-section-title">📈 消费分类统计</h3>
+        <div id="reportCategoryStats" class="report-category-stats">
+        </div>
+      </div>
+
+      <div class="report-section">
+        <h3 class="report-section-title">👤 个人明细</h3>
+        <div id="reportBalanceList" class="report-balance-list">
+        </div>
+      </div>
+
+      <div class="report-section">
+        <h3 class="report-section-title">💸 转账方案</h3>
+        <div id="reportTransferList" class="report-transfer-list">
+        </div>
+      </div>
+
+      <div class="report-footer">
+        <p>由 聚餐AA制分账工具 生成</p>
+        <p id="reportFooterInviteCode">邀请码: -</p>
+      </div>
+    </div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>

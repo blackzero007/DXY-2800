@@ -743,6 +743,113 @@ function exportPDF() {
   window.location.href = `/api/dinners/${currentInviteCode}/export/pdf`;
 }
 
+function populateExportReport(settlementData) {
+  const dinner = currentDinner;
+  const settlement = settlementData;
+
+  document.getElementById('reportDinnerName').textContent = dinner.name;
+  document.getElementById('reportInviteCode').textContent = `邀请码: ${dinner.inviteCode}`;
+  document.getElementById('reportDate').textContent = `生成时间: ${new Date().toLocaleString('zh-CN')}`;
+  document.getElementById('reportFooterInviteCode').textContent = `邀请码: ${dinner.inviteCode}`;
+
+  document.getElementById('reportTotalAmount').textContent = `¥${settlement.totalAmount.toFixed(2)}`;
+  document.getElementById('reportPerPerson').textContent = `¥${settlement.perPerson.toFixed(2)}`;
+  document.getElementById('reportMemberCount').textContent = `${settlement.memberCount}人`;
+
+  const sortedExpenses = [...dinner.expenses].sort((a, b) =>
+    new Date(b.createdAt) - new Date(a.createdAt)
+  );
+
+  const expenseListEl = document.getElementById('reportExpenseList');
+  if (sortedExpenses.length === 0) {
+    expenseListEl.innerHTML = '<div class="report-transfer-empty">暂无支出记录</div>';
+  } else {
+    expenseListEl.innerHTML = sortedExpenses.map(e => {
+      const category = e.category || '其他';
+      const icon = CATEGORY_ICONS[category] || '📦';
+      const color = CATEGORY_COLORS[category] || '#ccc';
+      return `
+        <div class="report-expense-item">
+          <span class="desc">${escapeHtml(e.description)}</span>
+          <span class="category">
+            <span class="category-tag" style="background: ${color}20; color: ${color}">
+              ${icon} ${escapeHtml(category)}
+            </span>
+          </span>
+          <span class="payer">${escapeHtml(e.memberName)}</span>
+          <span class="amount">¥${e.amount.toFixed(2)}</span>
+        </div>
+      `;
+    }).join('');
+  }
+
+  const totalAmount = dinner.expenses.reduce((sum, e) => sum + e.amount, 0);
+  document.getElementById('reportExpenseTotal').textContent = `¥${totalAmount.toFixed(2)}`;
+
+  const categoryStatsEl = document.getElementById('reportCategoryStats');
+  const categoryStats = settlement.categoryStats || [];
+  if (categoryStats.length === 0) {
+    categoryStatsEl.innerHTML = '<div class="report-transfer-empty">暂无分类数据</div>';
+  } else {
+    const maxAmount = Math.max(...categoryStats.map(s => s.amount));
+    categoryStatsEl.innerHTML = categoryStats.map(s => {
+      const color = CATEGORY_COLORS[s.category] || '#ccc';
+      const icon = CATEGORY_ICONS[s.category] || '📦';
+      const barWidth = maxAmount > 0 ? (s.amount / maxAmount) * 100 : 0;
+      return `
+        <div class="report-category-item">
+          <span class="report-category-color" style="background: ${color}"></span>
+          <span class="report-category-name">${icon} ${escapeHtml(s.category)}</span>
+          <span class="report-category-bar">
+            <span class="report-category-bar-fill" style="width: ${barWidth}%; background: ${color}"></span>
+          </span>
+          <span class="report-category-amount">¥${s.amount.toFixed(2)}</span>
+          <span class="report-category-percentage">${s.percentage.toFixed(1)}%</span>
+        </div>
+      `;
+    }).join('');
+  }
+
+  const balanceListEl = document.getElementById('reportBalanceList');
+  if (settlement.balances.length === 0) {
+    balanceListEl.innerHTML = '<div class="report-transfer-empty">暂无数据</div>';
+  } else {
+    balanceListEl.innerHTML = settlement.balances.map(b => {
+      const isPositive = b.balance > 0.01;
+      const isNegative = b.balance < -0.01;
+      const balanceClass = isPositive ? 'positive' : (isNegative ? 'negative' : 'zero');
+      const balanceText = isPositive
+        ? `+¥${b.balance.toFixed(2)} (应收)`
+        : (isNegative
+          ? `-¥${Math.abs(b.balance).toFixed(2)} (应付)`
+          : `¥0.00`);
+      return `
+        <div class="report-balance-item">
+          <div>
+            <div class="name">${escapeHtml(b.memberName)}</div>
+            <div class="paid">已垫付: ¥${b.paid.toFixed(2)}</div>
+          </div>
+          <div class="balance ${balanceClass}">${balanceText}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  const transferListEl = document.getElementById('reportTransferList');
+  if (settlement.transfers.length === 0) {
+    transferListEl.innerHTML = '<div class="report-transfer-empty">暂无转账需求，账目已平</div>';
+  } else {
+    transferListEl.innerHTML = settlement.transfers.map(t => `
+      <div class="report-transfer-item">
+        <span class="from">${escapeHtml(t.from)}</span>
+        <span class="arrow">→</span>
+        <span class="to">${escapeHtml(t.to)}</span>
+        <span class="amount">¥${t.amount.toFixed(2)}</span>
+      </div>
+    `).join('');
+  }
+}
+
 function exportImage() {
   if (!currentDinner) {
     showToast('数据加载中，请稍后再试', 'error');
@@ -761,33 +868,69 @@ function exportImage() {
   `;
   exportImageDataUrl = '';
 
-  const card = document.getElementById('settlementCard');
-
-  setTimeout(async () => {
-    try {
-      const canvas = await html2canvas(card, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        backgroundColor: '#ffffff',
-        logging: false,
-      });
-
-      exportImageDataUrl = canvas.toDataURL('image/png');
-
-      container.innerHTML = `
-        <img src="${exportImageDataUrl}" alt="结算报表">
-      `;
-    } catch (err) {
-      console.error('生成图片失败:', err);
+  loadSettlementForExport().then(settlement => {
+    if (!settlement) {
       container.innerHTML = `
         <div class="export-loading">
-          <p style="color: #e74c3c;">生成图片失败，请稍后重试</p>
+          <p style="color: #e74c3c;">数据加载失败，请稍后重试</p>
         </div>
       `;
-      showToast('生成图片失败', 'error');
+      showToast('数据加载失败', 'error');
+      return;
     }
-  }, 300);
+
+    populateExportReport(settlement);
+
+    setTimeout(async () => {
+      try {
+        const reportArea = document.getElementById('exportReportArea');
+        const canvas = await html2canvas(reportArea, {
+          scale: 2,
+          useCORS: true,
+          allowTaint: true,
+          backgroundColor: '#ffffff',
+          logging: false,
+          width: 600,
+        });
+
+        exportImageDataUrl = canvas.toDataURL('image/png');
+
+        container.innerHTML = `
+          <img src="${exportImageDataUrl}" alt="结算报表">
+        `;
+      } catch (err) {
+        console.error('生成图片失败:', err);
+        container.innerHTML = `
+          <div class="export-loading">
+            <p style="color: #e74c3c;">生成图片失败，请稍后重试</p>
+          </div>
+        `;
+        showToast('生成图片失败', 'error');
+      }
+    }, 300);
+  }).catch(err => {
+    console.error('加载结算数据失败:', err);
+    container.innerHTML = `
+      <div class="export-loading">
+        <p style="color: #e74c3c;">数据加载失败，请稍后重试</p>
+      </div>
+    `;
+    showToast('数据加载失败', 'error');
+  });
+}
+
+async function loadSettlementForExport() {
+  try {
+    const res = await fetch(`/api/dinners/${currentInviteCode}/settlement`);
+    const data = await res.json();
+    if (!res.ok) {
+      return null;
+    }
+    return data;
+  } catch (err) {
+    console.error(err);
+    return null;
+  }
 }
 
 function closeExportImageModal() {
