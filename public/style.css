@@ -35,6 +35,47 @@ header h1 {
   opacity: 0.9;
 }
 
+.scan-notice {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border: 2px solid #f59e0b;
+  border-radius: 16px;
+  padding: 18px 24px;
+  margin-bottom: 25px;
+  animation: slideDown 0.5s ease;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.scan-notice .scan-icon {
+  font-size: 2.5rem;
+  flex-shrink: 0;
+}
+
+.scan-notice .scan-text strong {
+  display: block;
+  font-size: 1.1rem;
+  color: #92400e;
+  margin-bottom: 4px;
+}
+
+.scan-notice .scan-text p {
+  color: #b45309;
+  font-size: 0.9rem;
+  margin: 0;
+}
+
 .card-container {
   display: flex;
   gap: 30px;

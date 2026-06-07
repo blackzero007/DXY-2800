@@ -50,6 +50,13 @@ async function loadDinner() {
     currentDinner = data;
     renderDinner();
     loadSettlement();
+
+    const isCreated = getUrlParam('created');
+    if (isCreated === '1') {
+      setTimeout(() => {
+        showQrCode();
+      }, 500);
+    }
   } catch (err) {
     showToast('网络错误，请稍后重试', 'error');
     console.error(err);
