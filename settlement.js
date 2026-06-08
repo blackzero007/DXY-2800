@@ -28,7 +28,10 @@ function calculateAverageSettlement(activity) {
       balances: [],
       transfers: [],
       categoryStats: [],
-      settlementType: 'average'
+      settlementType: 'average',
+      hasPartialParticipation: false,
+      minShare: 0,
+      maxShare: 0
     };
   }
 
@@ -39,6 +42,7 @@ function calculateAverageSettlement(activity) {
     memberShares[m.id] = 0;
   });
 
+  let hasPartialParticipation = false;
   expenses.forEach(expense => {
     const participantIds = expense.participantIds && expense.participantIds.length > 0
       ? expense.participantIds
@@ -49,6 +53,10 @@ function calculateAverageSettlement(activity) {
     );
     
     if (validParticipants.length === 0) return;
+    
+    if (validParticipants.length < memberCount) {
+      hasPartialParticipation = true;
+    }
     
     const sharePerPerson = expense.amount / validParticipants.length;
     validParticipants.forEach(pid => {
@@ -77,6 +85,10 @@ function calculateAverageSettlement(activity) {
   const transfers = calculateMinTransfers(balances, transferConfirmations || {});
 
   const perPerson = memberCount > 0 ? totalAmount / memberCount : 0;
+  
+  const shareValues = Object.values(memberShares);
+  const minShare = shareValues.length > 0 ? Math.min(...shareValues) : 0;
+  const maxShare = shareValues.length > 0 ? Math.max(...shareValues) : 0;
 
   return {
     totalAmount: parseFloat(totalAmount.toFixed(2)),
@@ -85,24 +97,32 @@ function calculateAverageSettlement(activity) {
     balances,
     transfers,
     categoryStats,
-    settlementType: 'average'
+    settlementType: 'average',
+    hasPartialParticipation,
+    minShare: parseFloat(minShare.toFixed(2)),
+    maxShare: parseFloat(maxShare.toFixed(2))
   };
 }
 
 function calculateRatioSettlement(activity) {
   const { members, expenses, transferConfirmations } = activity;
+  const memberCount = members.length;
   const categories = getCategories(activity.type);
   const categoryColors = getCategoryColors(activity.type);
 
-  if (members.length === 0) {
+  if (memberCount === 0) {
     return {
       totalAmount: 0,
+      perPerson: 0,
       memberCount: 0,
       balances: [],
       transfers: [],
       categoryStats: [],
       settlementType: 'custom_ratio',
-      totalRatio: 0
+      totalRatio: 0,
+      hasPartialParticipation: false,
+      minShare: 0,
+      maxShare: 0
     };
   }
 
@@ -114,6 +134,7 @@ function calculateRatioSettlement(activity) {
     memberShares[m.id] = 0;
   });
 
+  let hasPartialParticipation = false;
   expenses.forEach(expense => {
     const participantIds = expense.participantIds && expense.participantIds.length > 0
       ? expense.participantIds
@@ -124,6 +145,10 @@ function calculateRatioSettlement(activity) {
     );
     
     if (validParticipants.length === 0) return;
+    
+    if (validParticipants.length < memberCount) {
+      hasPartialParticipation = true;
+    }
     
     const participantsTotalRatio = validParticipants.reduce((sum, pid) => {
       const member = members.find(m => m.id === pid);
@@ -164,14 +189,24 @@ function calculateRatioSettlement(activity) {
 
   const transfers = calculateMinTransfers(balances, transferConfirmations || {});
 
+  const perPerson = memberCount > 0 ? totalAmount / memberCount : 0;
+  
+  const shareValues = Object.values(memberShares);
+  const minShare = shareValues.length > 0 ? Math.min(...shareValues) : 0;
+  const maxShare = shareValues.length > 0 ? Math.max(...shareValues) : 0;
+
   return {
     totalAmount: parseFloat(totalAmount.toFixed(2)),
-    memberCount: members.length,
+    perPerson: parseFloat(perPerson.toFixed(2)),
+    memberCount,
     totalRatio: parseFloat(totalRatio.toFixed(2)),
     balances,
     transfers,
     categoryStats,
-    settlementType: 'custom_ratio'
+    settlementType: 'custom_ratio',
+    hasPartialParticipation,
+    minShare: parseFloat(minShare.toFixed(2)),
+    maxShare: parseFloat(maxShare.toFixed(2))
   };
 }
 
@@ -189,7 +224,10 @@ function calculateDailySettlement(activity) {
       transfers: [],
       categoryStats: [],
       dailyStats: [],
-      settlementType: 'daily_groups'
+      settlementType: 'daily_groups',
+      hasPartialParticipation: false,
+      minShare: 0,
+      maxShare: 0
     };
   }
 
@@ -201,6 +239,7 @@ function calculateDailySettlement(activity) {
     memberShares[m.id] = 0;
   });
 
+  let hasPartialParticipation = false;
   expenses.forEach(expense => {
     const participantIds = expense.participantIds && expense.participantIds.length > 0
       ? expense.participantIds
@@ -211,6 +250,10 @@ function calculateDailySettlement(activity) {
     );
     
     if (validParticipants.length === 0) return;
+    
+    if (validParticipants.length < memberCount) {
+      hasPartialParticipation = true;
+    }
     
     const sharePerPerson = expense.amount / validParticipants.length;
     validParticipants.forEach(pid => {
@@ -225,6 +268,37 @@ function calculateDailySettlement(activity) {
     const dayExpenses = expenses.filter(e => e.dayId === day.id || (day.id === null && !e.dayId));
     const dayTotal = dayExpenses.reduce((sum, e) => sum + e.amount, 0);
     const dayPerPerson = memberCount > 0 ? dayTotal / memberCount : 0;
+    
+    const dayMemberShares = {};
+    members.forEach(m => {
+      dayMemberShares[m.id] = 0;
+    });
+    
+    let dayHasPartial = false;
+    dayExpenses.forEach(expense => {
+      const participantIds = expense.participantIds && expense.participantIds.length > 0
+        ? expense.participantIds
+        : members.map(m => m.id);
+      
+      const validParticipants = participantIds.filter(pid => 
+        members.some(m => m.id === pid)
+      );
+      
+      if (validParticipants.length === 0) return;
+      
+      if (validParticipants.length < memberCount) {
+        dayHasPartial = true;
+      }
+      
+      const sharePerPerson = expense.amount / validParticipants.length;
+      validParticipants.forEach(pid => {
+        dayMemberShares[pid] += sharePerPerson;
+      });
+    });
+    
+    const dayShareValues = Object.values(dayMemberShares);
+    const dayMinShare = dayShareValues.length > 0 ? Math.min(...dayShareValues) : 0;
+    const dayMaxShare = dayShareValues.length > 0 ? Math.max(...dayShareValues) : 0;
 
     return {
       dayId: day.id,
@@ -233,7 +307,10 @@ function calculateDailySettlement(activity) {
       totalAmount: parseFloat(dayTotal.toFixed(2)),
       perPerson: parseFloat(dayPerPerson.toFixed(2)),
       expenseCount: dayExpenses.length,
-      categoryStats: calculateCategoryStats(dayExpenses, dayTotal, categories, categoryColors)
+      categoryStats: calculateCategoryStats(dayExpenses, dayTotal, categories, categoryColors),
+      hasPartialParticipation: dayHasPartial,
+      minShare: parseFloat(dayMinShare.toFixed(2)),
+      maxShare: parseFloat(dayMaxShare.toFixed(2))
     };
   });
 
@@ -301,6 +378,10 @@ function calculateDailySettlement(activity) {
   const transfers = calculateMinTransfers(balances, transferConfirmations || {});
 
   const perPerson = memberCount > 0 ? totalAmount / memberCount : 0;
+  
+  const shareValues = Object.values(memberShares);
+  const minShare = shareValues.length > 0 ? Math.min(...shareValues) : 0;
+  const maxShare = shareValues.length > 0 ? Math.max(...shareValues) : 0;
 
   return {
     totalAmount: parseFloat(totalAmount.toFixed(2)),
@@ -310,7 +391,10 @@ function calculateDailySettlement(activity) {
     transfers,
     categoryStats,
     dailyStats,
-    settlementType: 'daily_groups'
+    settlementType: 'daily_groups',
+    hasPartialParticipation,
+    minShare: parseFloat(minShare.toFixed(2)),
+    maxShare: parseFloat(maxShare.toFixed(2))
   };
 }
 

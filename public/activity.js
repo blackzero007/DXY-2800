@@ -468,7 +468,19 @@ async function loadSettlement() {
 
 function renderSettlement(data) {
   document.getElementById('settlementTotal').textContent = data.totalAmount.toFixed(2);
-  document.getElementById('settlementPerPerson').textContent = data.perPerson ? data.perPerson.toFixed(2) : '0.00';
+  
+  const perPersonEl = document.getElementById('settlementPerPerson');
+  const perPersonLabel = document.getElementById('perPersonLabel');
+  if (data.hasPartialParticipation && data.minShare !== undefined && data.maxShare !== undefined && data.minShare !== data.maxShare) {
+    perPersonEl.textContent = `${data.minShare.toFixed(2)} ~ ¥${data.maxShare.toFixed(2)}`;
+    perPersonLabel.textContent = '分摊范围';
+    perPersonEl.title = '存在部分成员参与的消费，显示分摊金额范围';
+  } else {
+    perPersonEl.textContent = data.perPerson ? data.perPerson.toFixed(2) : '0.00';
+    perPersonLabel.textContent = currentActivityType.perPersonLabel || '人均金额';
+    perPersonEl.title = '';
+  }
+  
   document.getElementById('transferCount').textContent = data.transfers.length;
 
   renderCategoryStats(data.categoryStats || []);
@@ -574,6 +586,15 @@ function renderDailyStats(dailyStats) {
   const list = document.getElementById('dailyStatsList');
   
   list.innerHTML = dailyStats.map(day => {
+    let perPersonText = `¥${day.perPerson.toFixed(2)}`;
+    let perPersonTitle = '';
+    if (day.hasPartialParticipation && day.minShare !== undefined && day.maxShare !== undefined) {
+      if (day.minShare !== day.maxShare) {
+        perPersonText = `¥${day.minShare.toFixed(2)} ~ ¥${day.maxShare.toFixed(2)}`;
+      }
+      perPersonTitle = '存在部分成员参与的消费，显示分摊金额范围';
+    }
+    
     return `
       <div class="daily-stat-item">
         <div class="daily-stat-header">
@@ -582,7 +603,7 @@ function renderDailyStats(dailyStats) {
         </div>
         <div class="daily-stat-detail">
           <span>${day.expenseCount}笔支出</span>
-          <span>人均: ¥${day.perPerson.toFixed(2)}</span>
+          <span title="${perPersonTitle}">人均: ${perPersonText}</span>
         </div>
       </div>
     `;
@@ -1283,7 +1304,18 @@ function populateExportReport(activityData, settlementData) {
   document.getElementById('reportFooterInviteCode').textContent = `邀请码: ${activity.inviteCode}`;
 
   document.getElementById('reportTotalAmount').textContent = `¥${settlement.totalAmount.toFixed(2)}`;
-  document.getElementById('reportPerPerson').textContent = `¥${settlement.perPerson ? settlement.perPerson.toFixed(2) : '0.00'}`;
+  
+  const reportPerPersonEl = document.getElementById('reportPerPerson');
+  if (settlement.hasPartialParticipation && settlement.minShare !== undefined && settlement.maxShare !== undefined) {
+    if (settlement.minShare === settlement.maxShare) {
+      reportPerPersonEl.textContent = `¥${settlement.perPerson.toFixed(2)}`;
+    } else {
+      reportPerPersonEl.textContent = `¥${settlement.minShare.toFixed(2)} ~ ¥${settlement.maxShare.toFixed(2)}`;
+    }
+  } else {
+    reportPerPersonEl.textContent = `¥${settlement.perPerson ? settlement.perPerson.toFixed(2) : '0.00'}`;
+  }
+  
   document.getElementById('reportMemberCount').textContent = `${settlement.memberCount}人`;
 
   const sortedExpenses = [...activity.expenses].sort((a, b) =>
@@ -2260,10 +2292,50 @@ function populateShareCardData() {
 
   const totalAmount = currentActivity.expenses.reduce((sum, e) => sum + e.amount, 0);
   const memberCount = currentActivity.members.length;
-  const perPerson = memberCount > 0 ? totalAmount / memberCount : 0;
+  const members = currentActivity.members;
+  const expenses = currentActivity.expenses;
+  
+  const memberShares = {};
+  members.forEach(m => {
+    memberShares[m.id] = 0;
+  });
+  
+  let hasPartialParticipation = false;
+  expenses.forEach(expense => {
+    const participantIds = expense.participantIds && expense.participantIds.length > 0
+      ? expense.participantIds
+      : members.map(m => m.id);
+    
+    const validParticipants = participantIds.filter(pid => 
+      members.some(m => m.id === pid)
+    );
+    
+    if (validParticipants.length === 0) return;
+    
+    if (validParticipants.length < memberCount) {
+      hasPartialParticipation = true;
+    }
+    
+    const sharePerPerson = expense.amount / validParticipants.length;
+    validParticipants.forEach(pid => {
+      memberShares[pid] += sharePerPerson;
+    });
+  });
+  
+  const shareValues = Object.values(memberShares);
+  const minShare = shareValues.length > 0 ? Math.min(...shareValues) : 0;
+  const maxShare = shareValues.length > 0 ? Math.max(...shareValues) : 0;
 
   document.getElementById('shareCardTotal').textContent = `¥${totalAmount.toFixed(2)}`;
-  document.getElementById('shareCardPerPerson').textContent = `¥${perPerson.toFixed(2)}`;
+  
+  const perPersonEl = document.getElementById('shareCardPerPerson');
+  if (hasPartialParticipation && minShare !== maxShare) {
+    perPersonEl.textContent = `¥${minShare.toFixed(2)} ~ ¥${maxShare.toFixed(2)}`;
+  } else {
+    const perPerson = memberCount > 0 ? totalAmount / memberCount : 0;
+    perPersonEl.textContent = `¥${perPerson.toFixed(2)}`;
+  }
+  
   document.getElementById('shareCardMemberCount').textContent = `${memberCount}人`;
 }
 
