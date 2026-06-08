@@ -870,10 +870,6 @@ document.getElementById('expenseForm').addEventListener('submit', async (e) => {
     document.getElementById('expenseDesc').value = '';
     document.getElementById('expenseAmount').value = '';
 
-    if (data && data.id) {
-      lastExpenseIds.push(data.id);
-    }
-    
     loadDinner();
     showUndoToast('已添加支出，点击撤销', 'add_expense');
   } catch (err) {
