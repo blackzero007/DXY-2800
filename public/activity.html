@@ -104,6 +104,15 @@
             <label for="expenseRemark">备注 (选填)</label>
             <input type="text" id="expenseRemark" placeholder="其他补充信息">
           </div>
+          <div class="form-group">
+            <label>参与分摊成员</label>
+            <div id="expenseParticipants" class="participant-checkboxes">
+            </div>
+            <div class="participant-actions">
+              <button type="button" class="btn btn-small btn-secondary" onclick="toggleAllParticipants(true)">全选</button>
+              <button type="button" class="btn btn-small btn-secondary" onclick="toggleAllParticipants(false)">全不选</button>
+            </div>
+          </div>
           <div class="form-actions">
             <button type="submit" class="btn btn-primary">添加支出</button>
             <button type="button" class="btn btn-ocr" onclick="showOcrModal()">📷 拍照/上传小票</button>
@@ -477,6 +486,15 @@
           <div class="form-group">
             <label for="editExpenseRemark">备注 (选填)</label>
             <input type="text" id="editExpenseRemark" placeholder="其他补充信息">
+          </div>
+          <div class="form-group">
+            <label>参与分摊成员</label>
+            <div id="editExpenseParticipants" class="participant-checkboxes">
+            </div>
+            <div class="participant-actions">
+              <button type="button" class="btn btn-small btn-secondary" onclick="toggleEditAllParticipants(true)">全选</button>
+              <button type="button" class="btn btn-small btn-secondary" onclick="toggleEditAllParticipants(false)">全不选</button>
+            </div>
           </div>
           <div class="modal-actions">
             <button type="button" class="btn btn-secondary" onclick="closeEditExpenseModal()">取消</button>

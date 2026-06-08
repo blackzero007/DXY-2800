@@ -157,6 +157,8 @@ function renderActivity() {
   renderCategorySelect();
   renderExpenses();
   populatePayerSelect();
+  populateExpenseParticipants();
+  populateEditExpenseParticipants();
 
   if (currentActivityType.supportsDays) {
     document.getElementById('daysCard').style.display = 'block';
@@ -305,6 +307,68 @@ function populatePayerSelect() {
   ).join('');
 }
 
+function populateExpenseParticipants() {
+  const container = document.getElementById('expenseParticipants');
+  if (!container || !currentActivity || !currentActivity.members) return;
+  
+  container.innerHTML = currentActivity.members.map(m => `
+    <label>
+      <input type="checkbox" value="${m.id}" checked>
+      ${escapeHtml(m.name)}
+    </label>
+  `).join('');
+}
+
+function populateEditExpenseParticipants() {
+  const container = document.getElementById('editExpenseParticipants');
+  if (!container || !currentActivity || !currentActivity.members) return;
+  
+  container.innerHTML = currentActivity.members.map(m => `
+    <label>
+      <input type="checkbox" value="${m.id}" checked>
+      ${escapeHtml(m.name)}
+    </label>
+  `).join('');
+}
+
+function getSelectedParticipantIds(containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) return [];
+  
+  const checkboxes = container.querySelectorAll('input[type="checkbox"]:checked');
+  return Array.from(checkboxes).map(cb => cb.value);
+}
+
+function toggleAllParticipants(checked) {
+  const container = document.getElementById('expenseParticipants');
+  if (!container) return;
+  
+  const checkboxes = container.querySelectorAll('input[type="checkbox"]');
+  checkboxes.forEach(cb => {
+    cb.checked = checked;
+  });
+}
+
+function toggleEditAllParticipants(checked) {
+  const container = document.getElementById('editExpenseParticipants');
+  if (!container) return;
+  
+  const checkboxes = container.querySelectorAll('input[type="checkbox"]');
+  checkboxes.forEach(cb => {
+    cb.checked = checked;
+  });
+}
+
+function setEditParticipants(participantIds) {
+  const container = document.getElementById('editExpenseParticipants');
+  if (!container || !participantIds) return;
+  
+  const checkboxes = container.querySelectorAll('input[type="checkbox"]');
+  checkboxes.forEach(cb => {
+    cb.checked = participantIds.includes(cb.value);
+  });
+}
+
 function populateDaySelect() {
   const select = document.getElementById('expenseDay');
   const days = currentActivity.days || [];
@@ -360,6 +424,10 @@ function renderExpenses() {
     const day = dayMap[e.dayId];
     const hasNotes = e.notes && (e.notes.invoiceNo || e.notes.location || e.notes.remark);
     const hasHistory = e.editHistory && e.editHistory.length > 1;
+    const participantCount = e.participantIds && e.participantIds.length > 0 
+      ? e.participantIds.length 
+      : currentActivity.members.length;
+    const isFullParticipation = participantCount === currentActivity.members.length;
     
     return `
     <div class="expense-item" onclick="showExpenseDetail('${e.id}')" style="cursor: pointer;">
@@ -370,6 +438,7 @@ function renderExpenses() {
           </span>
           ${escapeHtml(e.description)}
           ${day ? `<span class="expense-day-tag">📅 ${escapeHtml(day.name)}</span>` : ''}
+          ${!isFullParticipation ? `<span class="expense-participants-tag" title="仅${participantCount}人参与分摊">👥 ${participantCount}人</span>` : ''}
           ${hasNotes ? '<span class="expense-note-tag" title="有备注信息">📝</span>' : ''}
           ${hasHistory ? '<span class="expense-history-tag" title="有修改历史">📜</span>' : ''}
         </div>
@@ -653,9 +722,15 @@ document.getElementById('expenseForm').addEventListener('submit', async (e) => {
   const invoiceNo = document.getElementById('expenseInvoiceNo').value.trim();
   const location = document.getElementById('expenseLocation').value.trim();
   const remark = document.getElementById('expenseRemark').value.trim();
+  const participantIds = getSelectedParticipantIds('expenseParticipants');
 
   if (!description || isNaN(amount) || amount <= 0 || !payerId) {
     showToast('请填写完整信息', 'error');
+    return;
+  }
+
+  if (participantIds.length === 0) {
+    showToast('请至少选择一位参与分摊的成员', 'error');
     return;
   }
 
@@ -673,7 +748,8 @@ document.getElementById('expenseForm').addEventListener('submit', async (e) => {
           invoiceNo,
           location,
           remark
-        }
+        },
+        participantIds
       })
     });
 
@@ -1799,6 +1875,16 @@ function renderExpenseDetail(expense) {
   const notes = expense.notes || {};
   const hasNotes = notes.invoiceNo || notes.location || notes.remark;
   
+  const participantIds = expense.participantIds && expense.participantIds.length > 0
+    ? expense.participantIds
+    : currentActivity.members.map(m => m.id);
+  const participantNames = participantIds
+    .map(pid => {
+      const member = currentActivity.members.find(m => m.id === pid);
+      return member ? member.name : '';
+    })
+    .filter(name => name);
+  
   const editHistory = expense.editHistory || [];
   const historyHtml = renderEditHistory(editHistory);
   
@@ -1818,6 +1904,10 @@ function renderExpenseDetail(expense) {
       <div class="info-row">
         <span class="info-label">垫付人</span>
         <span class="info-value">${escapeHtml(expense.memberName)}</span>
+      </div>
+      <div class="info-row">
+        <span class="info-label">参与分摊</span>
+        <span class="info-value">${expense.participantIds && expense.participantIds.length > 0 ? `${expense.participantIds.length}人` : `${currentActivity.members.length}人(全员)`}</span>
       </div>
       <div class="info-row">
         <span class="info-label">创建时间</span>
@@ -1841,7 +1931,14 @@ function renderExpenseDetail(expense) {
     ` : ''}
     
     <div class="expense-detail-section">
-      <h4>📜 变更时间线 (${editHistory.length}条记录)</h4>
+      <h4>� 参与分摊成员 (${participantNames.length}人)</h4>
+      <div class="participant-list">
+        ${participantNames.map(name => `<span class="participant-tag">${escapeHtml(name)}</span>`).join('')}
+      </div>
+    </div>
+    
+    <div class="expense-detail-section">
+      <h4>�� 变更时间线 (${editHistory.length}条记录)</h4>
       <div class="timeline">
         ${historyHtml}
       </div>
@@ -1916,6 +2013,17 @@ function renderEditHistory(history) {
           changes.push(`<div class="change-item"><span class="change-label">备注:</span> <span class="change-old">${escapeHtml(oldNotes.remark || '无')}</span> → <span class="change-new">${escapeHtml(newNotes.remark || '无')}</span></div>`);
         }
       }
+      if (item.changes.participantIds !== undefined) {
+        const oldIds = item.oldValues && item.oldValues.participantIds ? item.oldValues.participantIds : [];
+        const newIds = item.changes.participantIds || [];
+        const memberMap = {};
+        (currentActivity.members || []).forEach(m => {
+          memberMap[m.id] = m.name;
+        });
+        const oldNames = oldIds.map(id => memberMap[id] || id).join('、');
+        const newNames = newIds.map(id => memberMap[id] || id).join('、');
+        changes.push(`<div class="change-item"><span class="change-label">参与分摊:</span> <span class="change-old">${oldNames || '无'}</span> → <span class="change-new">${newNames || '无'}</span></div>`);
+      }
       changesHtml = changes.join('');
     }
     
@@ -1972,6 +2080,8 @@ function showEditExpenseModal() {
   document.getElementById('editExpenseInvoiceNo').value = notes.invoiceNo || '';
   document.getElementById('editExpenseLocation').value = notes.location || '';
   document.getElementById('editExpenseRemark').value = notes.remark || '';
+  
+  setEditParticipants(expense.participantIds || currentActivity.members.map(m => m.id));
 }
 
 function populateEditDaySelect() {
@@ -2002,9 +2112,15 @@ document.getElementById('editExpenseForm').addEventListener('submit', async (e) 
   const invoiceNo = document.getElementById('editExpenseInvoiceNo').value.trim();
   const location = document.getElementById('editExpenseLocation').value.trim();
   const remark = document.getElementById('editExpenseRemark').value.trim();
+  const participantIds = getSelectedParticipantIds('editExpenseParticipants');
   
   if (!description || isNaN(amount) || amount <= 0) {
     showToast('请填写完整信息', 'error');
+    return;
+  }
+  
+  if (participantIds.length === 0) {
+    showToast('请至少选择一位参与分摊的成员', 'error');
     return;
   }
   
@@ -2022,7 +2138,8 @@ document.getElementById('editExpenseForm').addEventListener('submit', async (e) 
           invoiceNo,
           location,
           remark
-        }
+        },
+        participantIds
       })
     });
     

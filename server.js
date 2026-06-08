@@ -118,7 +118,7 @@ app.post('/api/activities/:inviteCode/join', (req, res) => {
 app.post('/api/activities/:inviteCode/expenses', (req, res) => {
   try {
     const { inviteCode } = req.params;
-    const { memberId, description, amount, category, dayId, notes } = req.body;
+    const { memberId, description, amount, category, dayId, notes, participantIds } = req.body;
 
     if (!memberId || !description || amount === undefined || amount === null) {
       return res.status(400).json({ error: '成员ID、描述和金额不能为空' });
@@ -136,7 +136,8 @@ app.post('/api/activities/:inviteCode/expenses', (req, res) => {
       numAmount,
       category,
       dayId || null,
-      notes || {}
+      notes || {},
+      participantIds || null
     );
 
     if (!expense) {
@@ -169,7 +170,7 @@ app.get('/api/activities/:inviteCode/expenses/:expenseId', (req, res) => {
 app.put('/api/activities/:inviteCode/expenses/:expenseId', (req, res) => {
   try {
     const { inviteCode, expenseId } = req.params;
-    const { memberId, description, amount, category, dayId, notes } = req.body;
+    const { memberId, description, amount, category, dayId, notes, participantIds } = req.body;
 
     if (!memberId) {
       return res.status(400).json({ error: '缺少操作人信息' });
@@ -181,6 +182,7 @@ app.put('/api/activities/:inviteCode/expenses/:expenseId', (req, res) => {
     if (category !== undefined) updates.category = category;
     if (dayId !== undefined) updates.dayId = dayId;
     if (notes !== undefined) updates.notes = notes;
+    if (participantIds !== undefined) updates.participantIds = participantIds;
 
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({ error: '没有需要更新的内容' });

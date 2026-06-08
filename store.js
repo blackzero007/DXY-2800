@@ -149,6 +149,9 @@ function getActivity(inviteCode) {
           }
         ];
       }
+      if (!e.participantIds || !Array.isArray(e.participantIds) || e.participantIds.length === 0) {
+        e.participantIds = activity.members.map(m => m.id);
+      }
     });
   }
 
@@ -336,7 +339,7 @@ function joinActivity(inviteCode, memberName) {
   return { activity, member, isNew: true };
 }
 
-function addExpense(inviteCode, memberId, description, amount, category, dayId = null, notes = {}) {
+function addExpense(inviteCode, memberId, description, amount, category, dayId = null, notes = {}, participantIds = null) {
   const activities = readActivities();
   const activity = activities[inviteCode];
   if (!activity) {
@@ -352,6 +355,18 @@ function addExpense(inviteCode, memberId, description, amount, category, dayId =
   const categories = activityType.categories;
   const validCategory = categories.includes(category) ? category : (categories[categories.length - 1] || '其他');
 
+  let validParticipantIds = participantIds;
+  if (!validParticipantIds || !Array.isArray(validParticipantIds) || validParticipantIds.length === 0) {
+    validParticipantIds = activity.members.map(m => m.id);
+  } else {
+    validParticipantIds = validParticipantIds.filter(pid => 
+      activity.members.some(m => m.id === pid)
+    );
+    if (validParticipantIds.length === 0) {
+      validParticipantIds = activity.members.map(m => m.id);
+    }
+  }
+
   const expense = {
     id: 'expense_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
     memberId,
@@ -360,6 +375,7 @@ function addExpense(inviteCode, memberId, description, amount, category, dayId =
     amount: parseFloat(amount),
     category: validCategory,
     dayId: dayId || null,
+    participantIds: validParticipantIds,
     notes: {
       invoiceNo: notes.invoiceNo || '',
       location: notes.location || '',
@@ -376,7 +392,8 @@ function addExpense(inviteCode, memberId, description, amount, category, dayId =
         changes: {
           description,
           amount: parseFloat(amount),
-          category: validCategory
+          category: validCategory,
+          participantIds: validParticipantIds
         }
       }
     ]
@@ -477,6 +494,33 @@ function updateExpense(inviteCode, expenseId, updates, editorMemberId) {
       oldValues.notes = { ...oldNotes };
       changes.notes = { ...newNotes };
       expense.notes = newNotes;
+    }
+  }
+
+  if (updates.participantIds !== undefined) {
+    const oldParticipantIds = expense.participantIds || activity.members.map(m => m.id);
+    let newParticipantIds = updates.participantIds;
+    
+    if (!newParticipantIds || !Array.isArray(newParticipantIds) || newParticipantIds.length === 0) {
+      newParticipantIds = activity.members.map(m => m.id);
+    } else {
+      newParticipantIds = newParticipantIds.filter(pid => 
+        activity.members.some(m => m.id === pid)
+      );
+      if (newParticipantIds.length === 0) {
+        newParticipantIds = activity.members.map(m => m.id);
+      }
+    }
+    
+    const participantsChanged = 
+      oldParticipantIds.length !== newParticipantIds.length ||
+      oldParticipantIds.some(id => !newParticipantIds.includes(id)) ||
+      newParticipantIds.some(id => !oldParticipantIds.includes(id));
+    
+    if (participantsChanged) {
+      oldValues.participantIds = [...oldParticipantIds];
+      changes.participantIds = [...newParticipantIds];
+      expense.participantIds = newParticipantIds;
     }
   }
 

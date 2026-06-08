@@ -2888,6 +2888,87 @@ input:checked + .slider:before {
   box-shadow: 0 4px 12px rgba(245, 87, 108, 0.4);
 }
 
+.participant-checkboxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.participant-checkboxes label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: #f5f5f5;
+  border: 1px solid #e0e0e0;
+  border-radius: 20px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: #555;
+  transition: all 0.2s ease;
+  user-select: none;
+}
+
+.participant-checkboxes label:hover {
+  background: #eef2ff;
+  border-color: #c7d2fe;
+}
+
+.participant-checkboxes input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: #667eea;
+  margin: 0;
+}
+
+.participant-checkboxes label:has(input:checked) {
+  background: #e0e7ff;
+  border-color: #818cf8;
+  color: #4338ca;
+  font-weight: 500;
+}
+
+.participant-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.participant-actions .btn-small {
+  padding: 4px 12px;
+  font-size: 0.8rem;
+}
+
+.expense-participants-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #f0fdf4;
+  color: #166534;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  margin-left: 6px;
+}
+
+.participant-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.participant-tag {
+  display: inline-block;
+  padding: 6px 14px;
+  background: linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 100%);
+  color: #4338ca;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
 .share-card-modal {
   max-width: 420px;
   text-align: center;

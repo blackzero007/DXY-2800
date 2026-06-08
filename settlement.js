@@ -33,7 +33,28 @@ function calculateAverageSettlement(activity) {
   }
 
   const totalAmount = expenses.reduce((sum, e) => sum + e.amount, 0);
-  const perPerson = totalAmount / memberCount;
+
+  const memberShares = {};
+  members.forEach(m => {
+    memberShares[m.id] = 0;
+  });
+
+  expenses.forEach(expense => {
+    const participantIds = expense.participantIds && expense.participantIds.length > 0
+      ? expense.participantIds
+      : members.map(m => m.id);
+    
+    const validParticipants = participantIds.filter(pid => 
+      members.some(m => m.id === pid)
+    );
+    
+    if (validParticipants.length === 0) return;
+    
+    const sharePerPerson = expense.amount / validParticipants.length;
+    validParticipants.forEach(pid => {
+      memberShares[pid] += sharePerPerson;
+    });
+  });
 
   const categoryStats = calculateCategoryStats(expenses, totalAmount, categories, categoryColors);
 
@@ -41,18 +62,21 @@ function calculateAverageSettlement(activity) {
     const paid = expenses
       .filter(e => e.memberId === member.id)
       .reduce((sum, e) => sum + e.amount, 0);
-    const balance = paid - perPerson;
+    const shouldPay = memberShares[member.id] || 0;
+    const balance = paid - shouldPay;
     return {
       memberId: member.id,
       memberName: member.name,
       paid: parseFloat(paid.toFixed(2)),
-      shouldPay: parseFloat(perPerson.toFixed(2)),
+      shouldPay: parseFloat(shouldPay.toFixed(2)),
       balance: parseFloat(balance.toFixed(2)),
       ratio: member.ratio || 1
     };
   });
 
   const transfers = calculateMinTransfers(balances, transferConfirmations || {});
+
+  const perPerson = memberCount > 0 ? totalAmount / memberCount : 0;
 
   return {
     totalAmount: parseFloat(totalAmount.toFixed(2)),
@@ -85,12 +109,43 @@ function calculateRatioSettlement(activity) {
   const totalAmount = expenses.reduce((sum, e) => sum + e.amount, 0);
   const totalRatio = members.reduce((sum, m) => sum + (m.ratio || 1), 0);
 
+  const memberShares = {};
+  members.forEach(m => {
+    memberShares[m.id] = 0;
+  });
+
+  expenses.forEach(expense => {
+    const participantIds = expense.participantIds && expense.participantIds.length > 0
+      ? expense.participantIds
+      : members.map(m => m.id);
+    
+    const validParticipants = participantIds.filter(pid => 
+      members.some(m => m.id === pid)
+    );
+    
+    if (validParticipants.length === 0) return;
+    
+    const participantsTotalRatio = validParticipants.reduce((sum, pid) => {
+      const member = members.find(m => m.id === pid);
+      return sum + (member ? (member.ratio || 1) : 0);
+    }, 0);
+    
+    if (participantsTotalRatio <= 0) return;
+    
+    validParticipants.forEach(pid => {
+      const member = members.find(m => m.id === pid);
+      const ratio = member ? (member.ratio || 1) : 0;
+      const share = expense.amount * (ratio / participantsTotalRatio);
+      memberShares[pid] += share;
+    });
+  });
+
   const categoryStats = calculateCategoryStats(expenses, totalAmount, categories, categoryColors);
 
   const balances = members.map(member => {
     const ratio = member.ratio || 1;
     const ratioShare = totalRatio > 0 ? ratio / totalRatio : 0;
-    const shouldPay = totalAmount * ratioShare;
+    const shouldPay = memberShares[member.id] || 0;
     const paid = expenses
       .filter(e => e.memberId === member.id)
       .reduce((sum, e) => sum + e.amount, 0);
@@ -140,7 +195,28 @@ function calculateDailySettlement(activity) {
 
   const memberCount = members.length;
   const totalAmount = expenses.reduce((sum, e) => sum + e.amount, 0);
-  const perPerson = totalAmount / memberCount;
+
+  const memberShares = {};
+  members.forEach(m => {
+    memberShares[m.id] = 0;
+  });
+
+  expenses.forEach(expense => {
+    const participantIds = expense.participantIds && expense.participantIds.length > 0
+      ? expense.participantIds
+      : members.map(m => m.id);
+    
+    const validParticipants = participantIds.filter(pid => 
+      members.some(m => m.id === pid)
+    );
+    
+    if (validParticipants.length === 0) return;
+    
+    const sharePerPerson = expense.amount / validParticipants.length;
+    validParticipants.forEach(pid => {
+      memberShares[pid] += sharePerPerson;
+    });
+  });
 
   const categoryStats = calculateCategoryStats(expenses, totalAmount, categories, categoryColors);
 
@@ -165,25 +241,49 @@ function calculateDailySettlement(activity) {
     const paid = expenses
       .filter(e => e.memberId === member.id)
       .reduce((sum, e) => sum + e.amount, 0);
-    const balance = paid - perPerson;
+    const shouldPay = memberShares[member.id] || 0;
+    const balance = paid - shouldPay;
 
     const dailyBalances = dayList.map(day => {
       const dayExpenses = expenses.filter(
         e => e.memberId === member.id && (e.dayId === day.id || (day.id === null && !e.dayId))
       );
       const dayPaid = dayExpenses.reduce((sum, e) => sum + e.amount, 0);
-      const dayExpensesAll = expenses.filter(
+      
+      const dayAllExpenses = expenses.filter(
         e => e.dayId === day.id || (day.id === null && !e.dayId)
       );
-      const dayTotal = dayExpensesAll.reduce((sum, e) => sum + e.amount, 0);
-      const dayPerPerson = memberCount > 0 ? dayTotal / memberCount : 0;
-      const dayBalance = dayPaid - dayPerPerson;
+      
+      const dayMemberShares = {};
+      members.forEach(m => {
+        dayMemberShares[m.id] = 0;
+      });
+      
+      dayAllExpenses.forEach(expense => {
+        const participantIds = expense.participantIds && expense.participantIds.length > 0
+          ? expense.participantIds
+          : members.map(m => m.id);
+        
+        const validParticipants = participantIds.filter(pid => 
+          members.some(m => m.id === pid)
+        );
+        
+        if (validParticipants.length === 0) return;
+        
+        const sharePerPerson = expense.amount / validParticipants.length;
+        validParticipants.forEach(pid => {
+          dayMemberShares[pid] += sharePerPerson;
+        });
+      });
+      
+      const dayShouldPay = dayMemberShares[member.id] || 0;
+      const dayBalance = dayPaid - dayShouldPay;
 
       return {
         dayId: day.id,
         dayName: day.name,
         paid: parseFloat(dayPaid.toFixed(2)),
-        shouldPay: parseFloat(dayPerPerson.toFixed(2)),
+        shouldPay: parseFloat(dayShouldPay.toFixed(2)),
         balance: parseFloat(dayBalance.toFixed(2))
       };
     });
@@ -192,13 +292,15 @@ function calculateDailySettlement(activity) {
       memberId: member.id,
       memberName: member.name,
       paid: parseFloat(paid.toFixed(2)),
-      shouldPay: parseFloat(perPerson.toFixed(2)),
+      shouldPay: parseFloat(shouldPay.toFixed(2)),
       balance: parseFloat(balance.toFixed(2)),
       dailyBalances
     };
   });
 
   const transfers = calculateMinTransfers(balances, transferConfirmations || {});
+
+  const perPerson = memberCount > 0 ? totalAmount / memberCount : 0;
 
   return {
     totalAmount: parseFloat(totalAmount.toFixed(2)),
