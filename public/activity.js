@@ -6,6 +6,10 @@ let memberName = localStorage.getItem('memberName');
 let currentQrUrl = '';
 let currentCategoryFilter = 'all';
 let currentDayFilter = 'all';
+let searchKeyword = '';
+let startDate = '';
+let endDate = '';
+let sortOrder = 'date-desc';
 let pieChart = null;
 let barChart = null;
 let exportImageDataUrl = '';
@@ -155,6 +159,7 @@ function renderActivity() {
   renderMembers();
   renderCategoryFilter();
   renderCategorySelect();
+  initSearchFilters();
   renderExpenses();
   populatePayerSelect();
   populateExpenseParticipants();
@@ -269,6 +274,57 @@ function renderDayFilter() {
       renderExpenses();
     });
   });
+}
+
+function initSearchFilters() {
+  const searchInput = document.getElementById('searchInput');
+  const startDateInput = document.getElementById('startDate');
+  const endDateInput = document.getElementById('endDate');
+  const sortSelect = document.getElementById('sortSelect');
+
+  if (searchInput) {
+    searchInput.value = searchKeyword;
+    let searchTimeout;
+    searchInput.addEventListener('input', (e) => {
+      clearTimeout(searchTimeout);
+      searchTimeout = setTimeout(() => {
+        searchKeyword = e.target.value;
+        renderExpenses();
+      }, 200);
+    });
+  }
+
+  if (startDateInput) {
+    startDateInput.value = startDate;
+    startDateInput.addEventListener('change', (e) => {
+      startDate = e.target.value;
+      if (endDate && startDate && startDate > endDate) {
+        endDate = startDate;
+        endDateInput.value = endDate;
+      }
+      renderExpenses();
+    });
+  }
+
+  if (endDateInput) {
+    endDateInput.value = endDate;
+    endDateInput.addEventListener('change', (e) => {
+      endDate = e.target.value;
+      if (startDate && endDate && endDate < startDate) {
+        startDate = endDate;
+        startDateInput.value = startDate;
+      }
+      renderExpenses();
+    });
+  }
+
+  if (sortSelect) {
+    sortSelect.value = sortOrder;
+    sortSelect.addEventListener('change', (e) => {
+      sortOrder = e.target.value;
+      renderExpenses();
+    });
+  }
 }
 
 function renderDays() {
@@ -393,9 +449,33 @@ function renderExpenses() {
     expenses = expenses.filter(e => e.dayId === currentDayFilter);
   }
 
+  if (searchKeyword.trim()) {
+    const keyword = searchKeyword.trim().toLowerCase();
+    expenses = expenses.filter(e => {
+      const descMatch = e.description && e.description.toLowerCase().includes(keyword);
+      const locationMatch = e.notes && e.notes.location && e.notes.location.toLowerCase().includes(keyword);
+      const remarkMatch = e.notes && e.notes.remark && e.notes.remark.toLowerCase().includes(keyword);
+      const invoiceMatch = e.notes && e.notes.invoiceNo && e.notes.invoiceNo.toLowerCase().includes(keyword);
+      const payerMatch = e.memberName && e.memberName.toLowerCase().includes(keyword);
+      return descMatch || locationMatch || remarkMatch || invoiceMatch || payerMatch;
+    });
+  }
+
+  if (startDate) {
+    const start = new Date(startDate);
+    start.setHours(0, 0, 0, 0);
+    expenses = expenses.filter(e => new Date(e.createdAt) >= start);
+  }
+
+  if (endDate) {
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+    expenses = expenses.filter(e => new Date(e.createdAt) <= end);
+  }
+
   const total = expenses.reduce((sum, e) => sum + e.amount, 0);
   
-  if (currentDayFilter === 'all') {
+  if (currentDayFilter === 'all' && !searchKeyword.trim() && !startDate && !endDate) {
     document.getElementById('totalAmount').textContent = 
       currentActivity.expenses.reduce((sum, e) => sum + e.amount, 0).toFixed(2);
   } else {
@@ -403,13 +483,27 @@ function renderExpenses() {
   }
 
   if (expenses.length === 0) {
-    list.innerHTML = '<p class="empty">暂无支出记录</p>';
+    list.innerHTML = '<p class="empty">暂无匹配的支出记录</p>';
     return;
   }
 
-  const sorted = [...expenses].sort((a, b) =>
-    new Date(b.createdAt) - new Date(a.createdAt)
-  );
+  let sorted = [...expenses];
+  switch (sortOrder) {
+    case 'date-asc':
+      sorted.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+      break;
+    case 'date-desc':
+      sorted.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      break;
+    case 'amount-asc':
+      sorted.sort((a, b) => a.amount - b.amount);
+      break;
+    case 'amount-desc':
+      sorted.sort((a, b) => b.amount - a.amount);
+      break;
+    default:
+      sorted.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }
 
   const dayMap = {};
   if (currentActivityType.supportsDays) {

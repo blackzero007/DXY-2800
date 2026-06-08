@@ -119,6 +119,26 @@
           </div>
         </form>
 
+        <div class="search-filter-section">
+          <div class="search-box">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="searchInput" placeholder="搜索消费描述、地点、备注...">
+          </div>
+          <div class="date-range-filter">
+            <input type="date" id="startDate" title="开始日期">
+            <span class="date-range-separator">至</span>
+            <input type="date" id="endDate" title="结束日期">
+          </div>
+          <div class="sort-filter">
+            <select id="sortSelect">
+              <option value="date-desc">时间 ↓</option>
+              <option value="date-asc">时间 ↑</option>
+              <option value="amount-desc">金额 ↓</option>
+              <option value="amount-asc">金额 ↑</option>
+            </select>
+          </div>
+        </div>
+
         <div class="filter-section" id="categoryFilterSection">
           <span class="filter-label">按分类筛选:</span>
           <div class="filter-tags" id="categoryFilter">

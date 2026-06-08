@@ -1186,6 +1186,108 @@ header h1 {
   color: white;
 }
 
+.search-filter-section {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.search-box {
+  flex: 1;
+  min-width: 200px;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-box .search-icon {
+  position: absolute;
+  left: 12px;
+  font-size: 0.9rem;
+  color: #aaa;
+  pointer-events: none;
+}
+
+.search-box input {
+  width: 100%;
+  padding: 10px 14px 10px 36px;
+  border: 2px solid #e0e0e0;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  transition: all 0.3s ease;
+  background: #fafafa;
+}
+
+.search-box input:focus {
+  outline: none;
+  border-color: #667eea;
+  background: white;
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+.date-range-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.date-range-filter input[type="date"] {
+  padding: 10px 12px;
+  border: 2px solid #e0e0e0;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  background: #fafafa;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  color: #555;
+}
+
+.date-range-filter input[type="date"]:hover {
+  border-color: #667eea;
+}
+
+.date-range-filter input[type="date"]:focus {
+  outline: none;
+  border-color: #667eea;
+  background: white;
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+.date-range-separator {
+  color: #888;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.sort-filter {
+  flex-shrink: 0;
+}
+
+.sort-filter select {
+  padding: 10px 14px;
+  border: 2px solid #e0e0e0;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  background: #fafafa;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  color: #555;
+  min-width: 100px;
+}
+
+.sort-filter select:hover {
+  border-color: #667eea;
+}
+
+.sort-filter select:focus {
+  outline: none;
+  border-color: #667eea;
+  background: white;
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
 .charts-container {
   display: flex;
   gap: 20px;
@@ -1346,6 +1448,28 @@ header h1 {
   .filter-section {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .search-filter-section {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .search-box {
+    min-width: auto;
+  }
+
+  .date-range-filter {
+    flex-wrap: wrap;
+  }
+
+  .date-range-filter input[type="date"] {
+    flex: 1;
+    min-width: 120px;
+  }
+
+  .sort-filter select {
+    width: 100%;
   }
 }
 
