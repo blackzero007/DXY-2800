@@ -142,16 +142,23 @@ function addToActivityHistory(inviteCode, activityInfo = {}) {
       (typeof item === 'string' ? item : item.code) === inviteCode
     );
     
+    let existingItem = null;
     if (existingIndex !== -1) {
+      existingItem = history[existingIndex];
       history.splice(existingIndex, 1);
     }
     
+    const currentMemberId = localStorage.getItem('memberId');
+    const currentMemberName = localStorage.getItem('memberName');
+    
     const historyItem = {
       code: inviteCode,
-      name: activityInfo.name || '',
-      type: activityInfo.type || '',
-      typeIcon: activityInfo.typeIcon || '',
-      typeName: activityInfo.typeName || '',
+      name: activityInfo.name || (existingItem && existingItem.name) || '',
+      type: activityInfo.type || (existingItem && existingItem.type) || '',
+      typeIcon: activityInfo.typeIcon || (existingItem && existingItem.typeIcon) || '',
+      typeName: activityInfo.typeName || (existingItem && existingItem.typeName) || '',
+      memberId: activityInfo.memberId || currentMemberId || (existingItem && existingItem.memberId) || '',
+      memberName: activityInfo.memberName || currentMemberName || (existingItem && existingItem.memberName) || '',
       lastVisited: Date.now()
     };
     
@@ -169,13 +176,26 @@ function getActivityHistory() {
     const history = JSON.parse(raw);
     return history.map(item => {
       if (typeof item === 'string') {
-        return { code: item, name: '', type: '', lastVisited: 0 };
+        return { code: item, name: '', type: '', memberId: '', memberName: '', lastVisited: 0 };
       }
       return item;
     });
   } catch (e) {
     return [];
   }
+}
+
+function getActivityMemberInfo(inviteCode) {
+  try {
+    const history = getActivityHistory();
+    const item = history.find(h => h.code === inviteCode);
+    if (item && item.memberId && item.memberName) {
+      return { memberId: item.memberId, memberName: item.memberName };
+    }
+  } catch (e) {
+    console.error('获取活动用户信息失败:', e);
+  }
+  return null;
 }
 
 function formatDate(dateStr) {
@@ -223,6 +243,17 @@ async function loadActivity() {
     const typesRes = await fetch('/api/activity-types');
     const typesData = await typesRes.json();
     currentActivityType = typesData.find(t => t.type === data.type) || typesData[0];
+    
+    const isCurrentMember = data.members.some(m => m.id === memberId);
+    if (!isCurrentMember) {
+      const activityMemberInfo = getActivityMemberInfo(currentInviteCode);
+      if (activityMemberInfo && data.members.some(m => m.id === activityMemberInfo.memberId)) {
+        memberId = activityMemberInfo.memberId;
+        memberName = activityMemberInfo.memberName;
+        localStorage.setItem('memberId', memberId);
+        localStorage.setItem('memberName', memberName);
+      }
+    }
     
     initCategoryVars();
     applyThemeColor();
