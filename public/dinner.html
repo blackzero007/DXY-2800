@@ -252,6 +252,22 @@
       </div>
     </div>
 
+    <div id="editMemberModal" class="modal">
+      <div class="modal-content edit-member-modal">
+        <span class="modal-close" onclick="closeEditMemberModal()">&times;</span>
+        <h3>✏️ 修改成员昵称</h3>
+        <p class="edit-member-tip">修改该成员的昵称</p>
+        <div class="form-group">
+          <label for="editMemberName">成员昵称</label>
+          <input type="text" id="editMemberName" placeholder="请输入新昵称">
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" onclick="closeEditMemberModal()">取消</button>
+          <button class="btn btn-primary" onclick="saveMemberName()">保存</button>
+        </div>
+      </div>
+    </div>
+
     <div id="shareCardArea" class="share-card-area" style="position: fixed; left: -9999px; top: 0; z-index: -1;">
       <div class="share-card">
         <div class="share-card-header">

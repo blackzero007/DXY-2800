@@ -7,6 +7,7 @@ let currentCategoryFilter = 'all';
 let pieChart = null;
 let barChart = null;
 let exportImageDataUrl = '';
+let editingMemberId = null;
 
 const CATEGORIES = ['餐饮', '酒水', '甜品', '服务费', '其他'];
 const CATEGORY_COLORS = {
@@ -229,24 +230,53 @@ function renderDinner() {
 
 function renderMembers() {
   const list = document.getElementById('memberList');
-  document.getElementById('memberCount').textContent = currentDinner.members.length;
+  const activeMembers = currentDinner.members.filter(m => !m.isRemoved);
+  const removedMembers = currentDinner.members.filter(m => m.isRemoved);
+  const totalMembers = activeMembers.length;
+  document.getElementById('memberCount').textContent = totalMembers;
+
+  const isCreator = currentDinner.members.some(m => m.id === memberId && m.isCreator);
 
   if (currentDinner.members.length === 0) {
     list.innerHTML = '<p class="empty">暂无成员</p>';
     return;
   }
 
-  list.innerHTML = currentDinner.members.map(m => `
-    <div class="member-tag ${m.isCreator ? 'creator' : ''}">
+  let html = '';
+
+  html += activeMembers.map(m => `
+    <div class="member-tag ${m.isCreator ? 'creator' : ''} ${isCreator && !m.isCreator ? 'with-actions' : ''}">
       ${m.isCreator ? '<span class="crown">👑</span>' : ''}
-      ${escapeHtml(m.name)}
+      <span class="member-name">${escapeHtml(m.name)}</span>
+      ${isCreator && !m.isCreator ? `
+        <span class="member-actions">
+          <button class="member-action-btn" onclick="editMemberName('${m.id}')" title="修改昵称">✏️</button>
+          <button class="member-action-btn remove" onclick="removeMember('${m.id}')" title="移除成员">🗑️</button>
+        </span>
+      ` : ''}
     </div>
   `).join('');
+
+  if (removedMembers.length > 0) {
+    html += '<div class="removed-members-section">';
+    html += '<div class="removed-members-title">已退出成员 (' + removedMembers.length + ')</div>';
+    html += removedMembers.map(m => `
+      <div class="member-tag removed">
+        <span class="member-name">${escapeHtml(m.name)}</span>
+        <span class="removed-badge">已退出</span>
+      </div>
+    `).join('');
+    html += '</div>';
+  }
+
+  list.innerHTML = html;
 }
 
 function renderExpenses() {
   const list = document.getElementById('expenseList');
-  const total = currentDinner.expenses.reduce((sum, e) => sum + e.amount, 0);
+  const activeMemberIds = currentDinner.members.filter(m => !m.isRemoved).map(m => m.id);
+  const activeExpenses = currentDinner.expenses.filter(e => activeMemberIds.includes(e.memberId));
+  const total = activeExpenses.reduce((sum, e) => sum + e.amount, 0);
   document.getElementById('totalAmount').textContent = total.toFixed(2);
 
   let filteredExpenses = currentDinner.expenses;
@@ -266,14 +296,16 @@ function renderExpenses() {
   list.innerHTML = sorted.map(e => {
     const category = e.category || '其他';
     const icon = CATEGORY_ICONS[category] || '📦';
+    const isRemovedMember = e.memberRemoved;
     return `
-    <div class="expense-item">
+    <div class="expense-item ${isRemovedMember ? 'expense-removed-member' : ''}">
       <div class="expense-info">
         <div class="desc">
           <span class="expense-category-tag" style="background: ${CATEGORY_COLORS[category] || '#ccc'}20; color: ${CATEGORY_COLORS[category] || '#666'}">
             ${icon} ${escapeHtml(category)}
           </span>
           ${escapeHtml(e.description)}
+          ${isRemovedMember ? '<span class="expense-removed-tag">已退出</span>' : ''}
         </div>
         <div class="meta">${escapeHtml(e.memberName)} · ${formatDate(e.createdAt)}</div>
       </div>
@@ -285,7 +317,8 @@ function renderExpenses() {
 
 function populatePayerSelect() {
   const select = document.getElementById('expensePayer');
-  select.innerHTML = currentDinner.members.map(m =>
+  const activeMembers = currentDinner.members.filter(m => !m.isRemoved);
+  select.innerHTML = activeMembers.map(m =>
     `<option value="${m.id}" ${m.id === memberId ? 'selected' : ''}>${escapeHtml(m.name)}</option>`
   ).join('');
 }
@@ -1381,6 +1414,97 @@ function isWeChatBrowser() {
   return ua.match(/MicroMessenger/i) && ua.match(/MicroMessenger/i)[0] === 'micromessenger';
 }
 
+function editMemberName(memberId) {
+  const member = currentDinner.members.find(m => m.id === memberId);
+  if (!member) return;
+
+  editingMemberId = memberId;
+  document.getElementById('editMemberName').value = member.name;
+  document.getElementById('editMemberModal').style.display = 'flex';
+  setTimeout(() => {
+    document.getElementById('editMemberName').focus();
+    document.getElementById('editMemberName').select();
+  }, 100);
+}
+
+function closeEditMemberModal() {
+  document.getElementById('editMemberModal').style.display = 'none';
+  editingMemberId = null;
+}
+
+async function saveMemberName() {
+  if (!editingMemberId) return;
+
+  const newName = document.getElementById('editMemberName').value.trim();
+  if (!newName) {
+    showToast('昵称不能为空', 'error');
+    return;
+  }
+
+  try {
+    const res = await fetch(`/api/dinners/${currentInviteCode}/members/${editingMemberId}/name`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: newName,
+        operatorMemberId: memberId
+      })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      showToast(data.error || '修改失败', 'error');
+      return;
+    }
+
+    showToast('昵称已修改', 'success');
+    closeEditMemberModal();
+    loadDinner();
+    loadSettlement();
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+}
+
+async function removeMember(targetMemberId) {
+  const member = currentDinner.members.find(m => m.id === targetMemberId);
+  if (!member) return;
+
+  const expenseCount = currentDinner.expenses.filter(e => e.memberId === targetMemberId).length;
+  let confirmMsg = `确定要移除成员「${member.name}」吗？`;
+  if (expenseCount > 0) {
+    confirmMsg += `\n\n该成员有 ${expenseCount} 条消费记录，移除后消费记录将保留并标记为"已退出"，结算会自动重新计算。`;
+  }
+
+  if (!confirm(confirmMsg)) return;
+
+  try {
+    const res = await fetch(`/api/dinners/${currentInviteCode}/members/${targetMemberId}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        operatorMemberId: memberId
+      })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      showToast(data.error || '移除失败', 'error');
+      return;
+    }
+
+    showToast('成员已移除', 'success');
+    loadDinner();
+    loadSettlement();
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+}
+
 window.addEventListener('click', (e) => {
   const exportModal = document.getElementById('exportImageModal');
   if (e.target === exportModal) {
@@ -1390,5 +1514,10 @@ window.addEventListener('click', (e) => {
   const shareModal = document.getElementById('shareCardModal');
   if (e.target === shareModal) {
     closeShareCardModal();
+  }
+
+  const editMemberModal = document.getElementById('editMemberModal');
+  if (e.target === editMemberModal) {
+    closeEditMemberModal();
   }
 });

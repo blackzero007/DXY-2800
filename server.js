@@ -386,6 +386,54 @@ app.put('/api/activities/:inviteCode/members/:memberId/ratio', (req, res) => {
   }
 });
 
+app.delete('/api/activities/:inviteCode/members/:memberId', (req, res) => {
+  try {
+    const { inviteCode, memberId } = req.params;
+    const { operatorMemberId } = req.body;
+
+    if (!operatorMemberId) {
+      return res.status(400).json({ error: '缺少操作人信息' });
+    }
+
+    const result = store.removeMember(inviteCode.toUpperCase(), memberId, operatorMemberId);
+
+    if (!result) {
+      return res.status(403).json({ error: '只有活动创建者可以移除成员' });
+    }
+
+    res.json({ success: true, member: result });
+  } catch (err) {
+    console.error('移除成员失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.put('/api/activities/:inviteCode/members/:memberId/name', (req, res) => {
+  try {
+    const { inviteCode, memberId } = req.params;
+    const { name, operatorMemberId } = req.body;
+
+    if (!operatorMemberId) {
+      return res.status(400).json({ error: '缺少操作人信息' });
+    }
+
+    if (!name || !name.trim()) {
+      return res.status(400).json({ error: '昵称不能为空' });
+    }
+
+    const result = store.updateMemberName(inviteCode.toUpperCase(), memberId, name.trim(), operatorMemberId);
+
+    if (!result) {
+      return res.status(403).json({ error: '只有活动创建者可以修改成员昵称' });
+    }
+
+    res.json({ success: true, member: result.member, oldName: result.oldName });
+  } catch (err) {
+    console.error('修改成员昵称失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
 app.get('/api/user/activities', (req, res) => {
   try {
     const { memberId } = req.query;
@@ -774,6 +822,54 @@ app.delete('/api/dinners/:inviteCode/expenses/:expenseId', (req, res) => {
     res.json({ success: true });
   } catch (err) {
     console.error('删除支出失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.delete('/api/dinners/:inviteCode/members/:memberId', (req, res) => {
+  try {
+    const { inviteCode, memberId } = req.params;
+    const { operatorMemberId } = req.body;
+
+    if (!operatorMemberId) {
+      return res.status(400).json({ error: '缺少操作人信息' });
+    }
+
+    const result = store.removeMember(inviteCode.toUpperCase(), memberId, operatorMemberId);
+
+    if (!result) {
+      return res.status(403).json({ error: '只有聚餐创建者可以移除成员' });
+    }
+
+    res.json({ success: true, member: result });
+  } catch (err) {
+    console.error('移除成员失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.put('/api/dinners/:inviteCode/members/:memberId/name', (req, res) => {
+  try {
+    const { inviteCode, memberId } = req.params;
+    const { name, operatorMemberId } = req.body;
+
+    if (!operatorMemberId) {
+      return res.status(400).json({ error: '缺少操作人信息' });
+    }
+
+    if (!name || !name.trim()) {
+      return res.status(400).json({ error: '昵称不能为空' });
+    }
+
+    const result = store.updateMemberName(inviteCode.toUpperCase(), memberId, name.trim(), operatorMemberId);
+
+    if (!result) {
+      return res.status(403).json({ error: '只有聚餐创建者可以修改成员昵称' });
+    }
+
+    res.json({ success: true, member: result.member, oldName: result.oldName });
+  } catch (err) {
+    console.error('修改成员昵称失败:', err);
     res.status(500).json({ error: '服务器内部错误' });
   }
 });

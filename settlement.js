@@ -15,8 +15,13 @@ function calculateSettlement(activity) {
 }
 
 function calculateAverageSettlement(activity) {
-  const { members, expenses, transferConfirmations } = activity;
+  const { members: allMembers, expenses: allExpenses, transferConfirmations } = activity;
+  const members = allMembers.filter(m => !m.isRemoved);
   const memberCount = members.length;
+  const expenses = allExpenses.filter(e => {
+    const member = allMembers.find(m => m.id === e.memberId);
+    return member && !member.isRemoved;
+  });
   const categories = getCategories(activity.type);
   const categoryColors = getCategoryColors(activity.type);
 
@@ -105,8 +110,13 @@ function calculateAverageSettlement(activity) {
 }
 
 function calculateRatioSettlement(activity) {
-  const { members, expenses, transferConfirmations } = activity;
+  const { members: allMembers, expenses: allExpenses, transferConfirmations } = activity;
+  const members = allMembers.filter(m => !m.isRemoved);
   const memberCount = members.length;
+  const expenses = allExpenses.filter(e => {
+    const member = allMembers.find(m => m.id === e.memberId);
+    return member && !member.isRemoved;
+  });
   const categories = getCategories(activity.type);
   const categoryColors = getCategoryColors(activity.type);
 
@@ -211,7 +221,12 @@ function calculateRatioSettlement(activity) {
 }
 
 function calculateDailySettlement(activity) {
-  const { members, expenses, transferConfirmations, days } = activity;
+  const { members: allMembers, expenses: allExpenses, transferConfirmations, days } = activity;
+  const members = allMembers.filter(m => !m.isRemoved);
+  const expenses = allExpenses.filter(e => {
+    const member = allMembers.find(m => m.id === e.memberId);
+    return member && !member.isRemoved;
+  });
   const categories = getCategories(activity.type);
   const categoryColors = getCategoryColors(activity.type);
 

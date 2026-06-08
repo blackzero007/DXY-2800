@@ -18,6 +18,7 @@ let ocrMerchantName = '';
 let reminderSettings = null;
 let reminderCheckInterval = null;
 let lastReminderDate = null;
+let editingMemberId = null;
 
 let CATEGORIES = [];
 let CATEGORY_COLORS = {};
@@ -211,20 +212,51 @@ function renderActivityInfo() {
 
 function renderMembers() {
   const list = document.getElementById('memberList');
-  document.getElementById('memberCount').textContent = currentActivity.members.length;
+  const activeMembers = currentActivity.members.filter(m => !m.isRemoved);
+  const removedMembers = currentActivity.members.filter(m => m.isRemoved);
+  const isCreator = currentActivity.members.some(m => m.id === memberId && m.isCreator);
+  document.getElementById('memberCount').textContent = activeMembers.length;
 
   if (currentActivity.members.length === 0) {
     list.innerHTML = '<p class="empty">暂无成员</p>';
     return;
   }
 
-  list.innerHTML = currentActivity.members.map(m => `
-    <div class="member-tag ${m.isCreator ? 'creator' : ''}">
+  let html = '';
+
+  activeMembers.forEach(m => {
+    const showActions = isCreator && !m.isCreator;
+    html += `
+    <div class="member-tag ${m.isCreator ? 'creator' : ''} ${showActions ? 'with-actions' : ''}">
       ${m.isCreator ? '<span class="crown">👑</span>' : ''}
       ${escapeHtml(m.name)}
       ${currentActivityType.supportsCustomRatio ? `<span class="member-ratio">比例: ${m.ratio || 1}</span>` : ''}
+      ${showActions ? `
+        <span class="member-actions">
+          <button class="member-action-btn" onclick="editMemberName('${m.id}')" title="修改昵称">✏️</button>
+          <button class="member-action-btn remove" onclick="removeMember('${m.id}')" title="移除成员">🗑️</button>
+        </span>
+      ` : ''}
     </div>
-  `).join('');
+  `;
+  });
+
+  if (removedMembers.length > 0) {
+    html += '<div class="removed-members-section">';
+    html += `<div class="removed-members-title">已退出成员 (${removedMembers.length}人)</div>`;
+    html += '<div class="member-list">';
+    removedMembers.forEach(m => {
+      html += `
+        <div class="member-tag removed">
+          ${escapeHtml(m.name)}
+          <span class="removed-badge">已退出</span>
+        </div>
+      `;
+    });
+    html += '</div></div>';
+  }
+
+  list.innerHTML = html;
 }
 
 function renderCategorySelect() {
@@ -358,7 +390,8 @@ function renderDays() {
 
 function populatePayerSelect() {
   const select = document.getElementById('expensePayer');
-  select.innerHTML = currentActivity.members.map(m =>
+  const activeMembers = currentActivity.members.filter(m => !m.isRemoved);
+  select.innerHTML = activeMembers.map(m =>
     `<option value="${m.id}" ${m.id === memberId ? 'selected' : ''}>${escapeHtml(m.name)}</option>`
   ).join('');
 }
@@ -367,7 +400,8 @@ function populateExpenseParticipants() {
   const container = document.getElementById('expenseParticipants');
   if (!container || !currentActivity || !currentActivity.members) return;
   
-  container.innerHTML = currentActivity.members.map(m => `
+  const activeMembers = currentActivity.members.filter(m => !m.isRemoved);
+  container.innerHTML = activeMembers.map(m => `
     <label>
       <input type="checkbox" value="${m.id}" checked>
       ${escapeHtml(m.name)}
@@ -379,7 +413,8 @@ function populateEditExpenseParticipants() {
   const container = document.getElementById('editExpenseParticipants');
   if (!container || !currentActivity || !currentActivity.members) return;
   
-  container.innerHTML = currentActivity.members.map(m => `
+  const activeMembers = currentActivity.members.filter(m => !m.isRemoved);
+  container.innerHTML = activeMembers.map(m => `
     <label>
       <input type="checkbox" value="${m.id}" checked>
       ${escapeHtml(m.name)}
@@ -440,6 +475,7 @@ function populateDaySelect() {
 function renderExpenses() {
   const list = document.getElementById('expenseList');
   let expenses = currentActivity.expenses;
+  const activeMemberIds = currentActivity.members.filter(m => !m.isRemoved).map(m => m.id);
 
   if (currentCategoryFilter !== 'all') {
     expenses = expenses.filter(e => (e.category || '其他') === currentCategoryFilter);
@@ -473,11 +509,11 @@ function renderExpenses() {
     expenses = expenses.filter(e => new Date(e.createdAt) <= end);
   }
 
-  const total = expenses.reduce((sum, e) => sum + e.amount, 0);
+  const total = expenses.filter(e => activeMemberIds.includes(e.memberId)).reduce((sum, e) => sum + e.amount, 0);
   
   if (currentDayFilter === 'all' && !searchKeyword.trim() && !startDate && !endDate) {
     document.getElementById('totalAmount').textContent = 
-      currentActivity.expenses.reduce((sum, e) => sum + e.amount, 0).toFixed(2);
+      currentActivity.expenses.filter(e => activeMemberIds.includes(e.memberId)).reduce((sum, e) => sum + e.amount, 0).toFixed(2);
   } else {
     document.getElementById('totalAmount').textContent = total.toFixed(2);
   }
@@ -518,13 +554,14 @@ function renderExpenses() {
     const day = dayMap[e.dayId];
     const hasNotes = e.notes && (e.notes.invoiceNo || e.notes.location || e.notes.remark);
     const hasHistory = e.editHistory && e.editHistory.length > 1;
+    const isRemovedMember = !activeMemberIds.includes(e.memberId);
     const participantCount = e.participantIds && e.participantIds.length > 0 
       ? e.participantIds.length 
       : currentActivity.members.length;
     const isFullParticipation = participantCount === currentActivity.members.length;
     
     return `
-    <div class="expense-item" onclick="showExpenseDetail('${e.id}')" style="cursor: pointer;">
+    <div class="expense-item ${isRemovedMember ? 'expense-removed-member' : ''}" onclick="showExpenseDetail('${e.id}')" style="cursor: pointer;">
       <div class="expense-info">
         <div class="desc">
           <span class="expense-category-tag" style="background: ${CATEGORY_COLORS[category] || '#ccc'}20; color: ${CATEGORY_COLORS[category] || '#666'}">
@@ -535,6 +572,7 @@ function renderExpenses() {
           ${!isFullParticipation ? `<span class="expense-participants-tag" title="仅${participantCount}人参与分摊">👥 ${participantCount}人</span>` : ''}
           ${hasNotes ? '<span class="expense-note-tag" title="有备注信息">📝</span>' : ''}
           ${hasHistory ? '<span class="expense-history-tag" title="有修改历史">📜</span>' : ''}
+          ${isRemovedMember ? '<span class="expense-removed-tag">已退出</span>' : ''}
         </div>
         <div class="meta">${escapeHtml(e.memberName)} · ${formatDate(e.createdAt)}</div>
       </div>
@@ -1628,6 +1666,7 @@ window.addEventListener('click', (e) => {
   const reminderModal = document.getElementById('reminderModal');
   const expenseDetailModal = document.getElementById('expenseDetailModal');
   const editExpenseModal = document.getElementById('editExpenseModal');
+  const editMemberModal = document.getElementById('editMemberModal');
 
   if (e.target === qrModal) closeQrModal();
   if (e.target === ocrModal) closeOcrModal();
@@ -1638,6 +1677,7 @@ window.addEventListener('click', (e) => {
   if (e.target === reminderModal) closeReminderModal();
   if (e.target === expenseDetailModal) closeExpenseDetailModal();
   if (e.target === editExpenseModal) closeEditExpenseModal();
+  if (e.target === editMemberModal) closeEditMemberModal();
 });
 
 async function toggleArchive() {
@@ -2526,6 +2566,88 @@ function downloadShareImage() {
 function isWeChatBrowser() {
   const ua = navigator.userAgent.toLowerCase();
   return ua.match(/MicroMessenger/i) && ua.match(/MicroMessenger/i)[0] === 'micromessenger';
+}
+
+function editMemberName(memberId) {
+  const member = currentActivity.members.find(m => m.id === memberId);
+  if (!member) return;
+  
+  editingMemberId = memberId;
+  document.getElementById('editMemberName').value = member.name;
+  document.getElementById('editMemberModal').style.display = 'flex';
+  document.getElementById('editMemberName').focus();
+}
+
+function closeEditMemberModal() {
+  document.getElementById('editMemberModal').style.display = 'none';
+  editingMemberId = null;
+}
+
+async function saveMemberName() {
+  if (!editingMemberId) return;
+  
+  const newName = document.getElementById('editMemberName').value.trim();
+  if (!newName) {
+    showToast('请输入昵称', 'error');
+    return;
+  }
+  
+  try {
+    const res = await fetch(`/api/activities/${currentInviteCode}/members/${editingMemberId}/name`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ newName, operatorMemberId: memberId })
+    });
+    
+    const data = await res.json();
+    
+    if (!res.ok) {
+      showToast(data.error || '修改失败', 'error');
+      return;
+    }
+    
+    showToast('修改成功', 'success');
+    closeEditMemberModal();
+    
+    await loadActivity();
+  } catch (err) {
+    console.error(err);
+    showToast('修改失败，请稍后重试', 'error');
+  }
+}
+
+async function removeMember(targetMemberId) {
+  const member = currentActivity.members.find(m => m.id === targetMemberId);
+  if (!member) return;
+  
+  const expenseCount = currentActivity.expenses.filter(e => e.memberId === targetMemberId).length;
+  let confirmMsg = `确定要移除成员「${member.name}」吗？`;
+  if (expenseCount > 0) {
+    confirmMsg += `\n\n该成员有 ${expenseCount} 条消费记录，移除后消费记录将保留并标记为"已退出"，结算会自动重新计算。`;
+  }
+  
+  if (!confirm(confirmMsg)) return;
+  
+  try {
+    const res = await fetch(`/api/activities/${currentInviteCode}/members/${targetMemberId}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ operatorMemberId: memberId })
+    });
+    
+    const data = await res.json();
+    
+    if (!res.ok) {
+      showToast(data.error || '移除失败', 'error');
+      return;
+    }
+    
+    showToast('移除成功', 'success');
+    await loadActivity();
+  } catch (err) {
+    console.error(err);
+    showToast('移除失败，请稍后重试', 'error');
+  }
 }
 
 loadActivity();

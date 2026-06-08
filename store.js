@@ -669,6 +669,93 @@ function updateMemberRatio(inviteCode, memberId, ratio) {
   return member;
 }
 
+function removeMember(inviteCode, memberId, operatorMemberId) {
+  const activities = readActivities();
+  const activity = activities[inviteCode];
+  if (!activity) {
+    return null;
+  }
+
+  const operator = activity.members.find(m => m.id === operatorMemberId);
+  if (!operator || !operator.isCreator) {
+    return null;
+  }
+
+  const targetMember = activity.members.find(m => m.id === memberId);
+  if (!targetMember) {
+    return null;
+  }
+
+  if (targetMember.isCreator) {
+    return null;
+  }
+
+  if (targetMember.isRemoved) {
+    return targetMember;
+  }
+
+  targetMember.isRemoved = true;
+  targetMember.removedAt = new Date().toISOString();
+  targetMember.removedBy = {
+    memberId: operatorMemberId,
+    memberName: operator.name
+  };
+
+  activity.expenses.forEach(e => {
+    if (e.memberId === memberId && !e.memberRemoved) {
+      e.memberRemoved = true;
+      e.memberRemovedAt = targetMember.removedAt;
+    }
+  });
+
+  writeActivities(activities);
+  return targetMember;
+}
+
+function updateMemberName(inviteCode, memberId, newName, operatorMemberId) {
+  const activities = readActivities();
+  const activity = activities[inviteCode];
+  if (!activity) {
+    return null;
+  }
+
+  const operator = activity.members.find(m => m.id === operatorMemberId);
+  if (!operator || !operator.isCreator) {
+    return null;
+  }
+
+  const targetMember = activity.members.find(m => m.id === memberId);
+  if (!targetMember) {
+    return null;
+  }
+
+  const trimmedName = newName.trim();
+  if (!trimmedName) {
+    return null;
+  }
+
+  const oldName = targetMember.name;
+  targetMember.name = trimmedName;
+
+  activity.expenses.forEach(e => {
+    if (e.memberId === memberId) {
+      e.memberName = trimmedName;
+    }
+  });
+
+  if (activity.transferConfirmations) {
+    for (const key of Object.keys(activity.transferConfirmations)) {
+      const confirmation = activity.transferConfirmations[key];
+      if (confirmation.confirmedBy && confirmation.confirmedBy.memberId === memberId) {
+        confirmation.confirmedBy.memberName = trimmedName;
+      }
+    }
+  }
+
+  writeActivities(activities);
+  return { member: targetMember, oldName };
+}
+
 function updateReminderSettings(inviteCode, settings) {
   const activities = readActivities();
   const activity = activities[inviteCode.toUpperCase()];
@@ -777,6 +864,8 @@ module.exports = {
   addDay,
   deleteDay,
   updateMemberRatio,
+  removeMember,
+  updateMemberName,
   getUserActivities,
   archiveActivity,
   unarchiveActivity,

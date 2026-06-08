@@ -343,6 +343,103 @@ header h1 {
   font-size: 1rem;
 }
 
+.member-tag.with-actions {
+  padding-right: 8px;
+}
+
+.member-tag .member-actions {
+  display: flex;
+  gap: 2px;
+  margin-left: 4px;
+}
+
+.member-action-btn {
+  background: rgba(255, 255, 255, 0.5);
+  border: none;
+  padding: 2px 6px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 0.75rem;
+  transition: all 0.2s ease;
+  color: inherit;
+  opacity: 0.7;
+}
+
+.member-action-btn:hover {
+  background: rgba(255, 255, 255, 0.8);
+  opacity: 1;
+  transform: scale(1.1);
+}
+
+.member-action-btn.remove:hover {
+  background: rgba(239, 68, 68, 0.2);
+  color: #dc2626;
+}
+
+.removed-members-section {
+  margin-top: 15px;
+  padding-top: 15px;
+  border-top: 1px dashed #e0e0e0;
+  width: 100%;
+}
+
+.removed-members-title {
+  font-size: 0.85rem;
+  color: #999;
+  margin-bottom: 10px;
+  font-weight: 500;
+}
+
+.member-tag.removed {
+  background: linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%);
+  color: #9ca3af;
+  text-decoration: line-through;
+  opacity: 0.8;
+}
+
+.removed-badge {
+  font-size: 0.7rem;
+  background: rgba(156, 163, 175, 0.3);
+  padding: 1px 6px;
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.expense-removed-tag {
+  display: inline-block;
+  font-size: 0.7rem;
+  background: #f3f4f6;
+  color: #9ca3af;
+  padding: 1px 6px;
+  border-radius: 8px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.expense-item.expense-removed-member {
+  opacity: 0.7;
+}
+
+.expense-item.expense-removed-member .expense-amount {
+  color: #9ca3af;
+}
+
+.edit-member-modal {
+  max-width: 400px;
+}
+
+.edit-member-modal h3 {
+  font-size: 1.3rem;
+  margin-bottom: 8px;
+  color: #333;
+}
+
+.edit-member-tip {
+  color: #888;
+  margin-bottom: 20px;
+  font-size: 0.9rem;
+}
+
 .card-header {
   display: flex;
   justify-content: space-between;
