@@ -1045,6 +1045,9 @@ function undoLastAction(inviteCode) {
         if (expense) {
           Object.assign(expense, record.data.oldValues);
           expense.updatedAt = record.data.oldUpdatedAt || expense.updatedAt;
+          if (expense.editHistory && expense.editHistory.length > 1) {
+            expense.editHistory.pop();
+          }
         }
         break;
       }
