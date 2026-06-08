@@ -336,6 +336,12 @@ function joinActivity(inviteCode, memberName) {
 
   activity.members.push(member);
   writeActivities(activities);
+  
+  pushUndoRecord(inviteCode, {
+    type: 'add_member',
+    data: { member: JSON.parse(JSON.stringify(member)) }
+  });
+  
   return { activity, member, isNew: true };
 }
 
@@ -401,6 +407,12 @@ function addExpense(inviteCode, memberId, description, amount, category, dayId =
 
   activity.expenses.push(expense);
   writeActivities(activities);
+  
+  pushUndoRecord(inviteCode, {
+    type: 'add_expense',
+    data: { expense: JSON.parse(JSON.stringify(expense)) }
+  });
+  
   return expense;
 }
 
@@ -408,6 +420,11 @@ function deleteExpense(inviteCode, expenseId) {
   const activities = readActivities();
   const activity = activities[inviteCode];
   if (!activity) {
+    return false;
+  }
+
+  const expenseToDelete = activity.expenses.find(e => e.id === expenseId);
+  if (!expenseToDelete) {
     return false;
   }
 
@@ -419,6 +436,12 @@ function deleteExpense(inviteCode, expenseId) {
   }
 
   writeActivities(activities);
+  
+  pushUndoRecord(inviteCode, {
+    type: 'delete_expense',
+    data: { expense: JSON.parse(JSON.stringify(expenseToDelete)) }
+  });
+  
   return true;
 }
 
@@ -528,12 +551,12 @@ function updateExpense(inviteCode, expenseId, updates, editorMemberId) {
     return expense;
   }
 
-  expense.updatedAt = new Date().toISOString();
+  const oldUpdatedAt = expense.updatedAt;
 
   if (!expense.editHistory) {
     expense.editHistory = [];
   }
-
+  
   expense.editHistory.push({
     action: 'update',
     memberId: editorMemberId,
@@ -543,7 +566,19 @@ function updateExpense(inviteCode, expenseId, updates, editorMemberId) {
     changes
   });
 
+  expense.updatedAt = new Date().toISOString();
+
   writeActivities(activities);
+  
+  pushUndoRecord(inviteCode, {
+    type: 'update_expense',
+    data: {
+      expenseId,
+      oldValues: JSON.parse(JSON.stringify(oldValues)),
+      oldUpdatedAt
+    }
+  });
+  
   return expense;
 }
 
@@ -566,7 +601,7 @@ function confirmTransfer(inviteCode, transferKey, memberId, memberName) {
     activity.transferConfirmations = {};
   }
 
-  activity.transferConfirmations[transferKey] = {
+  const confirmation = {
     confirmed: true,
     confirmedBy: {
       memberId,
@@ -575,7 +610,18 @@ function confirmTransfer(inviteCode, transferKey, memberId, memberName) {
     confirmedAt: new Date().toISOString()
   };
 
+  activity.transferConfirmations[transferKey] = confirmation;
+
   writeActivities(activities);
+  
+  pushUndoRecord(inviteCode, {
+    type: 'confirm_transfer',
+    data: {
+      transferKey,
+      confirmation: JSON.parse(JSON.stringify(confirmation))
+    }
+  });
+  
   return activity.transferConfirmations[transferKey];
 }
 
@@ -586,12 +632,22 @@ function unconfirmTransfer(inviteCode, transferKey) {
     return false;
   }
 
-  if (!activity.transferConfirmations[transferKey]) {
+  const confirmation = activity.transferConfirmations[transferKey];
+  if (!confirmation) {
     return false;
   }
 
   delete activity.transferConfirmations[transferKey];
   writeActivities(activities);
+  
+  pushUndoRecord(inviteCode, {
+    type: 'unconfirm_transfer',
+    data: {
+      transferKey,
+      confirmation: JSON.parse(JSON.stringify(confirmation))
+    }
+  });
+  
   return true;
 }
 
@@ -620,6 +676,12 @@ function addDay(inviteCode, dayName, dayDate) {
 
   activity.days.push(day);
   writeActivities(activities);
+  
+  pushUndoRecord(inviteCode, {
+    type: 'add_day',
+    data: { day: JSON.parse(JSON.stringify(day)) }
+  });
+  
   return day;
 }
 
@@ -629,6 +691,15 @@ function deleteDay(inviteCode, dayId) {
   if (!activity || !activity.days) {
     return false;
   }
+
+  const dayToDelete = activity.days.find(d => d.id === dayId);
+  if (!dayToDelete) {
+    return false;
+  }
+
+  const affectedExpenses = activity.expenses
+    .filter(e => e.dayId === dayId)
+    .map(e => e.id);
 
   const initialLength = activity.days.length;
   activity.days = activity.days.filter(d => d.id !== dayId);
@@ -644,6 +715,15 @@ function deleteDay(inviteCode, dayId) {
   }
 
   writeActivities(activities);
+  
+  pushUndoRecord(inviteCode, {
+    type: 'delete_day',
+    data: {
+      day: JSON.parse(JSON.stringify(dayToDelete)),
+      affectedExpenses
+    }
+  });
+  
   return true;
 }
 
@@ -694,8 +774,13 @@ function removeMember(inviteCode, memberId, operatorMemberId) {
     return targetMember;
   }
 
+  const removedAt = new Date().toISOString();
+  const affectedExpenses = activity.expenses.filter(e => 
+    e.memberId === memberId && !e.memberRemoved
+  ).map(e => e.id);
+
   targetMember.isRemoved = true;
-  targetMember.removedAt = new Date().toISOString();
+  targetMember.removedAt = removedAt;
   targetMember.removedBy = {
     memberId: operatorMemberId,
     memberName: operator.name
@@ -704,11 +789,20 @@ function removeMember(inviteCode, memberId, operatorMemberId) {
   activity.expenses.forEach(e => {
     if (e.memberId === memberId && !e.memberRemoved) {
       e.memberRemoved = true;
-      e.memberRemovedAt = targetMember.removedAt;
+      e.memberRemovedAt = removedAt;
     }
   });
 
   writeActivities(activities);
+  
+  pushUndoRecord(inviteCode, {
+    type: 'remove_member',
+    data: {
+      member: JSON.parse(JSON.stringify(targetMember)),
+      affectedExpenses
+    }
+  });
+  
   return targetMember;
 }
 
@@ -851,6 +945,182 @@ function getPendingReminders() {
   return pending;
 }
 
+const UNDO_HISTORY_FILE = path.join(DATA_DIR, 'undoHistory.json');
+const MAX_UNDO_PER_ACTIVITY = 10;
+
+function readUndoHistory() {
+  ensureDataDir();
+  if (!fs.existsSync(UNDO_HISTORY_FILE)) {
+    return {};
+  }
+  try {
+    const content = fs.readFileSync(UNDO_HISTORY_FILE, 'utf-8');
+    return JSON.parse(content);
+  } catch (err) {
+    return {};
+  }
+}
+
+function writeUndoHistory(history) {
+  ensureDataDir();
+  fs.writeFileSync(UNDO_HISTORY_FILE, JSON.stringify(history, null, 2), 'utf-8');
+}
+
+function pushUndoRecord(inviteCode, record) {
+  const history = readUndoHistory();
+  if (!history[inviteCode]) {
+    history[inviteCode] = [];
+  }
+  
+  history[inviteCode].push({
+    ...record,
+    id: 'undo_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+    timestamp: new Date().toISOString()
+  });
+  
+  if (history[inviteCode].length > MAX_UNDO_PER_ACTIVITY) {
+    history[inviteCode] = history[inviteCode].slice(-MAX_UNDO_PER_ACTIVITY);
+  }
+  
+  writeUndoHistory(history);
+}
+
+function popUndoRecord(inviteCode) {
+  const history = readUndoHistory();
+  if (!history[inviteCode] || history[inviteCode].length === 0) {
+    return null;
+  }
+  
+  const record = history[inviteCode].pop();
+  writeUndoHistory(history);
+  return record;
+}
+
+function getLatestUndoRecord(inviteCode) {
+  const history = readUndoHistory();
+  if (!history[inviteCode] || history[inviteCode].length === 0) {
+    return null;
+  }
+  return history[inviteCode][history[inviteCode].length - 1];
+}
+
+function clearUndoHistory(inviteCode) {
+  const history = readUndoHistory();
+  if (history[inviteCode]) {
+    delete history[inviteCode];
+    writeUndoHistory(history);
+  }
+}
+
+function undoLastAction(inviteCode) {
+  const record = popUndoRecord(inviteCode);
+  if (!record) {
+    return { success: false, error: '没有可撤销的操作' };
+  }
+
+  const activities = readActivities();
+  const activity = activities[inviteCode];
+  
+  if (!activity) {
+    return { success: false, error: '活动不存在' };
+  }
+
+  try {
+    switch (record.type) {
+      case 'add_expense': {
+        const expenseIndex = activity.expenses.findIndex(e => e.id === record.data.expense.id);
+        if (expenseIndex !== -1) {
+          activity.expenses.splice(expenseIndex, 1);
+        }
+        break;
+      }
+      
+      case 'delete_expense': {
+        activity.expenses.push(record.data.expense);
+        break;
+      }
+      
+      case 'update_expense': {
+        const expense = activity.expenses.find(e => e.id === record.data.expenseId);
+        if (expense) {
+          Object.assign(expense, record.data.oldValues);
+          expense.updatedAt = record.data.oldUpdatedAt || expense.updatedAt;
+        }
+        break;
+      }
+      
+      case 'add_member': {
+        const memberIndex = activity.members.findIndex(m => m.id === record.data.member.id);
+        if (memberIndex !== -1) {
+          activity.members.splice(memberIndex, 1);
+        }
+        break;
+      }
+      
+      case 'remove_member': {
+        const member = activity.members.find(m => m.id === record.data.member.id);
+        if (member) {
+          delete member.isRemoved;
+          delete member.removedAt;
+          delete member.removedBy;
+        }
+        activity.expenses.forEach(e => {
+          if (e.memberId === record.data.member.id && e.memberRemoved) {
+            delete e.memberRemoved;
+            delete e.memberRemovedAt;
+          }
+        });
+        break;
+      }
+      
+      case 'add_day': {
+        const dayIndex = activity.days ? activity.days.findIndex(d => d.id === record.data.day.id) : -1;
+        if (dayIndex !== -1) {
+          activity.days.splice(dayIndex, 1);
+        }
+        break;
+      }
+      
+      case 'delete_day': {
+        if (!activity.days) {
+          activity.days = [];
+        }
+        activity.days.push(record.data.day);
+        activity.expenses.forEach(e => {
+          if (record.data.affectedExpenses.includes(e.id)) {
+            e.dayId = record.data.day.id;
+          }
+        });
+        break;
+      }
+      
+      case 'confirm_transfer': {
+        if (activity.transferConfirmations && activity.transferConfirmations[record.data.transferKey]) {
+          delete activity.transferConfirmations[record.data.transferKey];
+        }
+        break;
+      }
+      
+      case 'unconfirm_transfer': {
+        if (!activity.transferConfirmations) {
+          activity.transferConfirmations = {};
+        }
+        activity.transferConfirmations[record.data.transferKey] = record.data.confirmation;
+        break;
+      }
+      
+      default:
+        return { success: false, error: '不支持的操作类型' };
+    }
+    
+    writeActivities(activities);
+    return { success: true, actionType: record.type, data: record.data };
+  } catch (err) {
+    console.error('撤销操作失败:', err);
+    return { success: false, error: '撤销失败' };
+  }
+}
+
 module.exports = {
   createActivity,
   getActivity,
@@ -875,6 +1145,9 @@ module.exports = {
   updateReminderSettings,
   updateLastRemindedAt,
   getPendingReminders,
+  undoLastAction,
+  getLatestUndoRecord,
+  clearUndoHistory,
   createDinner: (name, creatorName) => createActivity('dinner', name, creatorName),
   getDinner: getActivity,
   joinDinner: joinActivity

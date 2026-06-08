@@ -222,6 +222,38 @@ app.delete('/api/activities/:inviteCode/expenses/:expenseId', (req, res) => {
   }
 });
 
+app.post('/api/activities/:inviteCode/undo', (req, res) => {
+  try {
+    const { inviteCode } = req.params;
+    const result = store.undoLastAction(inviteCode.toUpperCase());
+
+    if (!result.success) {
+      return res.status(400).json({ error: result.error || '撤销失败' });
+    }
+
+    res.json({ success: true, actionType: result.actionType });
+  } catch (err) {
+    console.error('撤销操作失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.get('/api/activities/:inviteCode/undo/latest', (req, res) => {
+  try {
+    const { inviteCode } = req.params;
+    const record = store.getLatestUndoRecord(inviteCode.toUpperCase());
+
+    if (!record) {
+      return res.json({ hasUndo: false });
+    }
+
+    res.json({ hasUndo: true, record });
+  } catch (err) {
+    console.error('获取撤销记录失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
 app.get('/api/activities/:inviteCode/settlement', (req, res) => {
   try {
     const { inviteCode } = req.params;
@@ -822,6 +854,22 @@ app.delete('/api/dinners/:inviteCode/expenses/:expenseId', (req, res) => {
     res.json({ success: true });
   } catch (err) {
     console.error('删除支出失败:', err);
+    res.status(500).json({ error: '服务器内部错误' });
+  }
+});
+
+app.post('/api/dinners/:inviteCode/undo', (req, res) => {
+  try {
+    const { inviteCode } = req.params;
+    const result = store.undoLastAction(inviteCode.toUpperCase());
+
+    if (!result.success) {
+      return res.status(400).json({ error: result.error || '撤销失败' });
+    }
+
+    res.json({ success: true, actionType: result.actionType });
+  } catch (err) {
+    console.error('撤销操作失败:', err);
     res.status(500).json({ error: '服务器内部错误' });
   }
 });

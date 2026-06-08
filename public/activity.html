@@ -212,6 +212,15 @@
 
     <div id="toast" class="toast"></div>
 
+    <div id="undoToast" class="undo-toast">
+      <div class="undo-message">
+        <span class="undo-icon">✓</span>
+        <span class="undo-text" id="undoText">已操作</span>
+      </div>
+      <span class="undo-countdown" id="undoCountdown">5s</span>
+      <button class="undo-btn" onclick="undoLastAction()">撤销</button>
+    </div>
+
     <div id="qrModal" class="modal">
       <div class="modal-content qr-modal">
         <span class="modal-close" onclick="closeQrModal()">&times;</span>

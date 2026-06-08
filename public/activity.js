@@ -33,6 +33,84 @@ function showToast(message, type = 'info') {
   }, 3000);
 }
 
+let undoToastTimer = null;
+let undoCountdownTimer = null;
+let undoCountdown = 5;
+let currentUndoActionType = null;
+
+function showUndoToast(message, actionType) {
+  const undoToast = document.getElementById('undoToast');
+  const undoText = document.getElementById('undoText');
+  const undoCountdownEl = document.getElementById('undoCountdown');
+  
+  if (undoToastTimer) {
+    clearTimeout(undoToastTimer);
+  }
+  if (undoCountdownTimer) {
+    clearInterval(undoCountdownTimer);
+  }
+  
+  currentUndoActionType = actionType;
+  undoText.textContent = message;
+  undoCountdown = 5;
+  undoCountdownEl.textContent = undoCountdown + 's';
+  
+  undoToast.classList.add('show');
+  
+  undoCountdownTimer = setInterval(() => {
+    undoCountdown--;
+    undoCountdownEl.textContent = undoCountdown + 's';
+    if (undoCountdown <= 0) {
+      clearInterval(undoCountdownTimer);
+    }
+  }, 1000);
+  
+  undoToastTimer = setTimeout(() => {
+    hideUndoToast();
+  }, 5000);
+}
+
+function hideUndoToast() {
+  const undoToast = document.getElementById('undoToast');
+  undoToast.classList.remove('show');
+  
+  if (undoToastTimer) {
+    clearTimeout(undoToastTimer);
+    undoToastTimer = null;
+  }
+  if (undoCountdownTimer) {
+    clearInterval(undoCountdownTimer);
+    undoCountdownTimer = null;
+  }
+  currentUndoActionType = null;
+}
+
+async function undoLastAction() {
+  if (!currentInviteCode) return;
+  
+  try {
+    const res = await fetch(`/api/activities/${currentInviteCode}/undo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    
+    const data = await res.json();
+    
+    if (!res.ok) {
+      showToast(data.error || '撤销失败', 'error');
+      return;
+    }
+    
+    hideUndoToast();
+    showToast('已撤销', 'success');
+    
+    loadActivity();
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+}
+
 function getUrlParam(name) {
   const params = new URLSearchParams(window.location.search);
   return params.get(name);
@@ -919,8 +997,8 @@ document.getElementById('expenseForm').addEventListener('submit', async (e) => {
     document.getElementById('expenseLocation').value = '';
     document.getElementById('expenseRemark').value = '';
 
-    showToast('支出已添加', 'success');
     loadActivity();
+    showUndoToast('已添加支出，点击撤销', 'add_expense');
   } catch (err) {
     showToast('网络错误，请稍后重试', 'error');
     console.error(err);
@@ -942,8 +1020,8 @@ async function deleteExpense(expenseId) {
       return;
     }
 
-    showToast('已删除', 'success');
     loadActivity();
+    showUndoToast('已删除支出，点击撤销', 'delete_expense');
   } catch (err) {
     showToast('网络错误，请稍后重试', 'error');
     console.error(err);
@@ -973,8 +1051,8 @@ async function confirmTransfer(transferKey) {
       return;
     }
 
-    showToast('已确认付款', 'success');
     loadSettlement();
+    showUndoToast('已确认付款，点击撤销', 'confirm_transfer');
   } catch (err) {
     showToast('网络错误，请稍后重试', 'error');
     console.error(err);
@@ -997,8 +1075,8 @@ async function unconfirmTransfer(transferKey) {
       return;
     }
 
-    showToast('已取消确认', 'success');
     loadSettlement();
+    showUndoToast('已取消确认，点击撤销', 'unconfirm_transfer');
   } catch (err) {
     showToast('网络错误，请稍后重试', 'error');
     console.error(err);
@@ -1083,9 +1161,9 @@ document.getElementById('addDayForm').addEventListener('submit', async (e) => {
       return;
     }
     
-    showToast('日期已添加', 'success');
     closeAddDayModal();
     loadActivity();
+    showUndoToast('已添加日期，点击撤销', 'add_day');
   } catch (err) {
     showToast('网络错误，请稍后重试', 'error');
     console.error(err);
@@ -1107,8 +1185,8 @@ async function deleteDay(dayId) {
       return;
     }
     
-    showToast('已删除', 'success');
     loadActivity();
+    showUndoToast('已删除日期，点击撤销', 'delete_day');
   } catch (err) {
     showToast('网络错误，请稍后重试', 'error');
     console.error(err);
@@ -2316,9 +2394,9 @@ document.getElementById('editExpenseForm').addEventListener('submit', async (e) 
       return;
     }
     
-    showToast('修改已保存', 'success');
     closeEditExpenseModal();
     loadActivity();
+    showUndoToast('已修改支出，点击撤销', 'update_expense');
     
     setTimeout(() => {
       showExpenseDetail(currentExpenseId);
@@ -2642,8 +2720,8 @@ async function removeMember(targetMemberId) {
       return;
     }
     
-    showToast('移除成功', 'success');
-    await loadActivity();
+    loadActivity();
+    showUndoToast('已移除成员，点击撤销', 'remove_member');
   } catch (err) {
     console.error(err);
     showToast('移除失败，请稍后重试', 'error');

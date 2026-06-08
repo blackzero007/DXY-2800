@@ -159,6 +159,84 @@ function showToast(message, type = 'info') {
   }, 3000);
 }
 
+let undoToastTimer = null;
+let undoCountdownTimer = null;
+let undoCountdown = 5;
+let currentUndoActionType = null;
+
+function showUndoToast(message, actionType) {
+  const undoToast = document.getElementById('undoToast');
+  const undoText = document.getElementById('undoText');
+  const undoCountdownEl = document.getElementById('undoCountdown');
+  
+  if (undoToastTimer) {
+    clearTimeout(undoToastTimer);
+  }
+  if (undoCountdownTimer) {
+    clearInterval(undoCountdownTimer);
+  }
+  
+  currentUndoActionType = actionType;
+  undoText.textContent = message;
+  undoCountdown = 5;
+  undoCountdownEl.textContent = undoCountdown + 's';
+  
+  undoToast.classList.add('show');
+  
+  undoCountdownTimer = setInterval(() => {
+    undoCountdown--;
+    undoCountdownEl.textContent = undoCountdown + 's';
+    if (undoCountdown <= 0) {
+      clearInterval(undoCountdownTimer);
+    }
+  }, 1000);
+  
+  undoToastTimer = setTimeout(() => {
+    hideUndoToast();
+  }, 5000);
+}
+
+function hideUndoToast() {
+  const undoToast = document.getElementById('undoToast');
+  undoToast.classList.remove('show');
+  
+  if (undoToastTimer) {
+    clearTimeout(undoToastTimer);
+    undoToastTimer = null;
+  }
+  if (undoCountdownTimer) {
+    clearInterval(undoCountdownTimer);
+    undoCountdownTimer = null;
+  }
+  currentUndoActionType = null;
+}
+
+async function undoLastAction() {
+  if (!currentInviteCode) return;
+  
+  try {
+    const res = await fetch(`/api/dinners/${currentInviteCode}/undo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    
+    const data = await res.json();
+    
+    if (!res.ok) {
+      showToast(data.error || '撤销失败', 'error');
+      return;
+    }
+    
+    hideUndoToast();
+    showToast('已撤销', 'success');
+    
+    loadDinner();
+  } catch (err) {
+    showToast('网络错误，请稍后重试', 'error');
+    console.error(err);
+  }
+}
+
 function getUrlParam(name) {
   const params = new URLSearchParams(window.location.search);
   return params.get(name);
@@ -453,8 +531,8 @@ async function confirmTransfer(transferKey) {
       return;
     }
 
-    showToast('已确认付款', 'success');
     loadSettlement();
+    showUndoToast('已确认付款，点击撤销', 'confirm_transfer');
   } catch (err) {
     showToast('网络错误，请稍后重试', 'error');
     console.error(err);
@@ -477,8 +555,8 @@ async function unconfirmTransfer(transferKey) {
       return;
     }
 
-    showToast('已取消确认', 'success');
     loadSettlement();
+    showUndoToast('已取消确认，点击撤销', 'unconfirm_transfer');
   } catch (err) {
     showToast('网络错误，请稍后重试', 'error');
     console.error(err);
@@ -642,8 +720,8 @@ document.getElementById('expenseForm').addEventListener('submit', async (e) => {
     document.getElementById('expenseDesc').value = '';
     document.getElementById('expenseAmount').value = '';
 
-    showToast('支出已添加', 'success');
     loadDinner();
+    showUndoToast('已添加支出，点击撤销', 'add_expense');
   } catch (err) {
     showToast('网络错误，请稍后重试', 'error');
     console.error(err);
@@ -665,8 +743,8 @@ async function deleteExpense(expenseId) {
       return;
     }
 
-    showToast('已删除', 'success');
     loadDinner();
+    showUndoToast('已删除支出，点击撤销', 'delete_expense');
   } catch (err) {
     showToast('网络错误，请稍后重试', 'error');
     console.error(err);
