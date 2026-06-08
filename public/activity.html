@@ -204,6 +204,34 @@
         </div>
 
         <h3>💸 转账方案</h3>
+        <div class="transfer-tabs">
+          <button class="transfer-tab active" data-tab="minTransfers" onclick="switchTransferTab('minTransfers')">
+            <span class="tab-icon">⚡</span>
+            <span class="tab-label">最少转账</span>
+            <span class="tab-badge" id="minTransfersBadge">-</span>
+          </button>
+          <button class="transfer-tab" data-tab="perExpense" onclick="switchTransferTab('perExpense')">
+            <span class="tab-icon">📋</span>
+            <span class="tab-label">按人均平摊</span>
+            <span class="tab-badge" id="perExpenseBadge">-</span>
+          </button>
+        </div>
+
+        <div class="transfer-compare-info">
+          <div class="compare-item">
+            <span class="compare-label">最少转账次数</span>
+            <span class="compare-value" id="compareMinCount">-</span>
+          </div>
+          <div class="compare-item">
+            <span class="compare-label">按笔平摊次数</span>
+            <span class="compare-value" id="comparePerExpenseCount">-</span>
+          </div>
+          <div class="compare-item highlight">
+            <span class="compare-label">减少次数</span>
+            <span class="compare-value" id="compareReduction">-</span>
+          </div>
+        </div>
+
         <div id="transferList" class="transfer-list">
           <p class="empty">暂无转账需求</p>
         </div>

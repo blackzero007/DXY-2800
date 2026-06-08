@@ -88,6 +88,7 @@ function calculateAverageSettlement(activity) {
   });
 
   const transfers = calculateMinTransfers(balances, transferConfirmations || {});
+  const perExpenseTransfers = calculatePerExpenseTransfers(members, expenses, allMembers, transferConfirmations || {});
 
   const perPerson = memberCount > 0 ? totalAmount / memberCount : 0;
   
@@ -95,12 +96,26 @@ function calculateAverageSettlement(activity) {
   const minShare = shareValues.length > 0 ? Math.min(...shareValues) : 0;
   const maxShare = shareValues.length > 0 ? Math.max(...shareValues) : 0;
 
+  const totalTransferAmount = transfers.reduce((sum, t) => sum + t.amount, 0);
+  const perExpenseTotalAmount = perExpenseTransfers.reduce((sum, t) => sum + t.amount, 0);
+
   return {
     totalAmount: parseFloat(totalAmount.toFixed(2)),
     perPerson: parseFloat(perPerson.toFixed(2)),
     memberCount,
     balances,
     transfers,
+    perExpenseTransfers,
+    transferStats: {
+      minTransfers: {
+        count: transfers.length,
+        totalAmount: parseFloat(totalTransferAmount.toFixed(2))
+      },
+      perExpense: {
+        count: perExpenseTransfers.length,
+        totalAmount: parseFloat(perExpenseTotalAmount.toFixed(2))
+      }
+    },
     categoryStats,
     settlementType: 'average',
     hasPartialParticipation,
@@ -198,12 +213,16 @@ function calculateRatioSettlement(activity) {
   });
 
   const transfers = calculateMinTransfers(balances, transferConfirmations || {});
+  const perExpenseTransfers = calculatePerExpenseTransfers(members, expenses, allMembers, transferConfirmations || {});
 
   const perPerson = memberCount > 0 ? totalAmount / memberCount : 0;
   
   const shareValues = Object.values(memberShares);
   const minShare = shareValues.length > 0 ? Math.min(...shareValues) : 0;
   const maxShare = shareValues.length > 0 ? Math.max(...shareValues) : 0;
+
+  const totalTransferAmount = transfers.reduce((sum, t) => sum + t.amount, 0);
+  const perExpenseTotalAmount = perExpenseTransfers.reduce((sum, t) => sum + t.amount, 0);
 
   return {
     totalAmount: parseFloat(totalAmount.toFixed(2)),
@@ -212,6 +231,17 @@ function calculateRatioSettlement(activity) {
     totalRatio: parseFloat(totalRatio.toFixed(2)),
     balances,
     transfers,
+    perExpenseTransfers,
+    transferStats: {
+      minTransfers: {
+        count: transfers.length,
+        totalAmount: parseFloat(totalTransferAmount.toFixed(2))
+      },
+      perExpense: {
+        count: perExpenseTransfers.length,
+        totalAmount: parseFloat(perExpenseTotalAmount.toFixed(2))
+      }
+    },
     categoryStats,
     settlementType: 'custom_ratio',
     hasPartialParticipation,
@@ -391,6 +421,7 @@ function calculateDailySettlement(activity) {
   });
 
   const transfers = calculateMinTransfers(balances, transferConfirmations || {});
+  const perExpenseTransfers = calculatePerExpenseTransfers(members, expenses, allMembers, transferConfirmations || {});
 
   const perPerson = memberCount > 0 ? totalAmount / memberCount : 0;
   
@@ -398,12 +429,26 @@ function calculateDailySettlement(activity) {
   const minShare = shareValues.length > 0 ? Math.min(...shareValues) : 0;
   const maxShare = shareValues.length > 0 ? Math.max(...shareValues) : 0;
 
+  const totalTransferAmount = transfers.reduce((sum, t) => sum + t.amount, 0);
+  const perExpenseTotalAmount = perExpenseTransfers.reduce((sum, t) => sum + t.amount, 0);
+
   return {
     totalAmount: parseFloat(totalAmount.toFixed(2)),
     perPerson: parseFloat(perPerson.toFixed(2)),
     memberCount,
     balances,
     transfers,
+    perExpenseTransfers,
+    transferStats: {
+      minTransfers: {
+        count: transfers.length,
+        totalAmount: parseFloat(totalTransferAmount.toFixed(2))
+      },
+      perExpense: {
+        count: perExpenseTransfers.length,
+        totalAmount: parseFloat(perExpenseTotalAmount.toFixed(2))
+      }
+    },
     categoryStats,
     dailyStats,
     settlementType: 'daily_groups',
@@ -497,6 +542,85 @@ function calculateMinTransfers(balances, confirmations = {}) {
     if (debtor.balance < 0.01) i++;
     if (creditor.balance < 0.01) j++;
   }
+
+  return transfers;
+}
+
+function calculatePerExpenseTransfers(members, expenses, allMembers, confirmations = {}) {
+  const activeMembers = members.filter(m => !m.isRemoved);
+  const activeExpenses = expenses.filter(e => {
+    const member = allMembers.find(m => m.id === e.memberId);
+    return member && !member.isRemoved;
+  });
+
+  const transferMap = new Map();
+
+  activeExpenses.forEach(expense => {
+    const participantIds = expense.participantIds && expense.participantIds.length > 0
+      ? expense.participantIds
+      : activeMembers.map(m => m.id);
+
+    const validParticipants = participantIds.filter(pid =>
+      activeMembers.some(m => m.id === pid)
+    );
+
+    if (validParticipants.length === 0) return;
+
+    const sharePerPerson = expense.amount / validParticipants.length;
+    const payerId = expense.memberId;
+    const payer = allMembers.find(m => m.id === payerId);
+    if (!payer) return;
+
+    validParticipants.forEach(pid => {
+      if (pid === payerId) return;
+
+      const key = `${pid}_${payerId}`;
+      const existing = transferMap.get(key) || {
+        fromId: pid,
+        toId: payerId,
+        amount: 0,
+        expenses: []
+      };
+
+      existing.amount += sharePerPerson;
+      existing.expenses.push({
+        id: expense.id,
+        description: expense.description,
+        amount: parseFloat(sharePerPerson.toFixed(2)),
+        totalAmount: expense.amount
+      });
+
+      transferMap.set(key, existing);
+    });
+  });
+
+  const transfers = [];
+  for (const [key, value] of transferMap.entries()) {
+    const fromMember = allMembers.find(m => m.id === value.fromId);
+    const toMember = allMembers.find(m => m.id === value.toId);
+
+    if (!fromMember || !toMember) continue;
+
+    const amount = parseFloat(value.amount.toFixed(2));
+    if (amount <= 0.01) continue;
+
+    const confirmation = confirmations[key];
+    transfers.push({
+      key: key,
+      from: fromMember.name,
+      fromId: value.fromId,
+      to: toMember.name,
+      toId: value.toId,
+      amount: amount,
+      expenseCount: value.expenses.length,
+      expenses: value.expenses,
+      confirmed: confirmation ? confirmation.confirmed : false,
+      confirmedBy: confirmation ? confirmation.confirmedBy : null,
+      confirmedAt: confirmation ? confirmation.confirmedAt : null
+    });
+  }
+
+  transfers.sort((a, b) => b.amount - a.amount);
 
   return transfers;
 }

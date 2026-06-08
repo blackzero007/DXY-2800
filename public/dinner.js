@@ -4,6 +4,7 @@ let memberId = localStorage.getItem('memberId');
 let memberName = localStorage.getItem('memberName');
 let currentQrUrl = '';
 let currentCategoryFilter = 'all';
+let currentTransferTab = 'minTransfers';
 let pieChart = null;
 let barChart = null;
 let exportImageDataUrl = '';
@@ -34,19 +35,36 @@ const CATEGORY_ICONS = {
 
 function calculateSettlement(dinner) {
   const { members, expenses, transferConfirmations } = dinner;
-  const memberCount = members.length;
+  const activeMembers = members.filter(m => !m.isRemoved);
+  const memberCount = activeMembers.length;
 
   if (memberCount === 0) {
-    return { totalAmount: 0, perPerson: 0, balances: [], transfers: [], categoryStats: [] };
+    return { 
+      totalAmount: 0, 
+      perPerson: 0, 
+      balances: [], 
+      transfers: [], 
+      perExpenseTransfers: [],
+      transferStats: {
+        minTransfers: { count: 0, totalAmount: 0 },
+        perExpense: { count: 0, totalAmount: 0 }
+      },
+      categoryStats: [] 
+    };
   }
 
-  const totalAmount = expenses.reduce((sum, e) => sum + e.amount, 0);
+  const activeExpenses = expenses.filter(e => {
+    const member = members.find(m => m.id === e.memberId);
+    return member && !member.isRemoved;
+  });
+
+  const totalAmount = activeExpenses.reduce((sum, e) => sum + e.amount, 0);
   const perPerson = totalAmount / memberCount;
 
-  const categoryStats = calculateCategoryStats(expenses, totalAmount);
+  const categoryStats = calculateCategoryStats(activeExpenses, totalAmount);
 
-  const balances = members.map(member => {
-    const paid = expenses
+  const balances = activeMembers.map(member => {
+    const paid = activeExpenses
       .filter(e => e.memberId === member.id)
       .reduce((sum, e) => sum + e.amount, 0);
     const balance = paid - perPerson;
@@ -60,6 +78,10 @@ function calculateSettlement(dinner) {
   });
 
   const transfers = calculateMinTransfers(balances, transferConfirmations || {});
+  const perExpenseTransfers = calculatePerExpenseTransfers(dinner);
+
+  const totalTransferAmount = transfers.reduce((sum, t) => sum + t.amount, 0);
+  const perExpenseTotalAmount = perExpenseTransfers.reduce((sum, t) => sum + t.amount, 0);
 
   return {
     totalAmount: parseFloat(totalAmount.toFixed(2)),
@@ -67,6 +89,17 @@ function calculateSettlement(dinner) {
     memberCount,
     balances,
     transfers,
+    perExpenseTransfers,
+    transferStats: {
+      minTransfers: {
+        count: transfers.length,
+        totalAmount: parseFloat(totalTransferAmount.toFixed(2))
+      },
+      perExpense: {
+        count: perExpenseTransfers.length,
+        totalAmount: parseFloat(perExpenseTotalAmount.toFixed(2))
+      }
+    },
     categoryStats
   };
 }
@@ -153,6 +186,86 @@ function calculateMinTransfers(balances, confirmations = {}) {
     if (debtor.balance < 0.01) i++;
     if (creditor.balance < 0.01) j++;
   }
+
+  return transfers;
+}
+
+function calculatePerExpenseTransfers(dinner) {
+  const { members: allMembers, expenses, transferConfirmations } = dinner;
+  const activeMembers = allMembers.filter(m => !m.isRemoved);
+  const activeExpenses = expenses.filter(e => {
+    const member = allMembers.find(m => m.id === e.memberId);
+    return member && !member.isRemoved;
+  });
+
+  const transferMap = new Map();
+
+  activeExpenses.forEach(expense => {
+    const participantIds = expense.participantIds && expense.participantIds.length > 0
+      ? expense.participantIds
+      : activeMembers.map(m => m.id);
+
+    const validParticipants = participantIds.filter(pid =>
+      activeMembers.some(m => m.id === pid)
+    );
+
+    if (validParticipants.length === 0) return;
+
+    const sharePerPerson = expense.amount / validParticipants.length;
+    const payerId = expense.memberId;
+    const payer = allMembers.find(m => m.id === payerId);
+    if (!payer) return;
+
+    validParticipants.forEach(pid => {
+      if (pid === payerId) return;
+
+      const key = `${pid}_${payerId}`;
+      const existing = transferMap.get(key) || {
+        fromId: pid,
+        toId: payerId,
+        amount: 0,
+        expenses: []
+      };
+
+      existing.amount += sharePerPerson;
+      existing.expenses.push({
+        id: expense.id,
+        description: expense.description,
+        amount: parseFloat(sharePerPerson.toFixed(2)),
+        totalAmount: expense.amount
+      });
+
+      transferMap.set(key, existing);
+    });
+  });
+
+  const transfers = [];
+  for (const [key, value] of transferMap.entries()) {
+    const fromMember = allMembers.find(m => m.id === value.fromId);
+    const toMember = allMembers.find(m => m.id === value.toId);
+
+    if (!fromMember || !toMember) continue;
+
+    const amount = parseFloat(value.amount.toFixed(2));
+    if (amount <= 0.01) continue;
+
+    const confirmation = (transferConfirmations || {})[key];
+    transfers.push({
+      key: key,
+      from: fromMember.name,
+      fromId: value.fromId,
+      to: toMember.name,
+      toId: value.toId,
+      amount: amount,
+      expenseCount: value.expenses.length,
+      expenses: value.expenses,
+      confirmed: confirmation ? confirmation.confirmed : false,
+      confirmedBy: confirmation ? confirmation.confirmedBy : null,
+      confirmedAt: confirmation ? confirmation.confirmedAt : null
+    });
+  }
+
+  transfers.sort((a, b) => b.amount - a.amount);
 
   return transfers;
 }
@@ -570,7 +683,27 @@ async function loadSettlement() {
 function renderSettlement(data) {
   document.getElementById('settlementTotal').textContent = data.totalAmount.toFixed(2);
   document.getElementById('settlementPerPerson').textContent = data.perPerson.toFixed(2);
-  document.getElementById('transferCount').textContent = data.transfers.length;
+  
+  const stats = data.transferStats || {
+    minTransfers: { count: data.transfers.length, totalAmount: 0 },
+    perExpense: { count: 0, totalAmount: 0 }
+  };
+  
+  document.getElementById('transferCount').textContent = 
+    currentTransferTab === 'minTransfers' ? stats.minTransfers.count : stats.perExpense.count;
+
+  document.getElementById('minTransfersBadge').textContent = `${stats.minTransfers.count}笔`;
+  document.getElementById('perExpenseBadge').textContent = `${stats.perExpense.count}笔`;
+
+  document.getElementById('compareMinCount').textContent = `${stats.minTransfers.count} 次`;
+  document.getElementById('comparePerExpenseCount').textContent = `${stats.perExpense.count} 次`;
+  
+  const reduction = stats.perExpense.count - stats.minTransfers.count;
+  const reductionPercent = stats.perExpense.count > 0 
+    ? ((reduction / stats.perExpense.count) * 100).toFixed(1) 
+    : 0;
+  document.getElementById('compareReduction').textContent = 
+    reduction > 0 ? `${reduction} 次 (${reductionPercent}%)` : '无差异';
 
   renderCategoryStats(data.categoryStats || []);
   renderCharts(data.categoryStats || []);
@@ -598,20 +731,25 @@ function renderSettlement(data) {
     }).join('');
   }
 
+  const transfers = currentTransferTab === 'minTransfers' 
+    ? data.transfers 
+    : (data.perExpenseTransfers || []);
+
   const transferList = document.getElementById('transferList');
-  if (data.transfers.length === 0) {
+  if (transfers.length === 0) {
     transferList.innerHTML = '<p class="empty">暂无转账需求</p>';
     return;
   }
 
-  const totalTransfers = data.transfers.length;
-  const confirmedTransfers = data.transfers.filter(t => t.confirmed).length;
+  const totalTransfers = transfers.length;
+  const confirmedTransfers = transfers.filter(t => t.confirmed).length;
   const progressPercent = totalTransfers > 0 ? (confirmedTransfers / totalTransfers) * 100 : 0;
 
-  const pendingFromMembers = [...new Set(data.transfers.filter(t => !t.confirmed).map(t => t.from))];
-  const pendingToMembers = [...new Set(data.transfers.filter(t => !t.confirmed).map(t => t.to))];
+  const pendingFromMembers = [...new Set(transfers.filter(t => !t.confirmed).map(t => t.from))];
 
   const isParticipant = (t) => t.fromId === memberId || t.toId === memberId;
+
+  const totalTransferAmount = transfers.reduce((sum, t) => sum + t.amount, 0);
 
   transferList.innerHTML = `
     <div class="payment-progress-section">
@@ -622,6 +760,10 @@ function renderSettlement(data) {
       <div class="progress-bar">
         <div class="progress-fill" style="width: ${progressPercent}%"></div>
       </div>
+      <div class="transfer-amount-summary">
+        <span class="summary-label">转账总金额:</span>
+        <span class="summary-value">¥${totalTransferAmount.toFixed(2)}</span>
+      </div>
       ${pendingFromMembers.length > 0 ? `
         <div class="pending-info">
           <span class="pending-label">待付款:</span>
@@ -629,7 +771,7 @@ function renderSettlement(data) {
         </div>
       ` : ''}
     </div>
-    ${data.transfers.map(t => `
+    ${transfers.map(t => `
       <div class="transfer-item ${t.confirmed ? 'confirmed' : ''} ${isParticipant(t) ? 'my-transfer' : ''}">
         <div class="transfer-main">
           <span class="from">${escapeHtml(t.from)}</span>
@@ -637,6 +779,11 @@ function renderSettlement(data) {
           <span class="to">${escapeHtml(t.to)}</span>
           <span class="amount">¥${t.amount.toFixed(2)}</span>
         </div>
+        ${t.expenseCount ? `
+          <div class="transfer-detail">
+            <span class="detail-label">包含 ${t.expenseCount} 笔消费</span>
+          </div>
+        ` : ''}
         <div class="transfer-actions">
           ${t.confirmed
             ? `
@@ -656,6 +803,18 @@ function renderSettlement(data) {
       </div>
     `).join('')}
   `;
+}
+
+function switchTransferTab(tab) {
+  currentTransferTab = tab;
+  
+  document.querySelectorAll('.transfer-tab').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === tab);
+  });
+
+  if (currentDinner) {
+    loadSettlement();
+  }
 }
 
 async function confirmTransfer(transferKey) {

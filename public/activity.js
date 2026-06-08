@@ -6,6 +6,7 @@ let memberName = localStorage.getItem('memberName');
 let currentQrUrl = '';
 let currentCategoryFilter = 'all';
 let currentDayFilter = 'all';
+let currentTransferTab = 'minTransfers';
 let searchKeyword = '';
 let startDate = '';
 let endDate = '';
@@ -772,7 +773,33 @@ function renderSettlement(data) {
     perPersonEl.title = '';
   }
   
-  document.getElementById('transferCount').textContent = data.transfers.length;
+  const stats = data.transferStats || {
+    minTransfers: { count: data.transfers.length, totalAmount: 0 },
+    perExpense: { count: 0, totalAmount: 0 }
+  };
+  
+  document.getElementById('transferCount').textContent = 
+    currentTransferTab === 'minTransfers' ? stats.minTransfers.count : stats.perExpense.count;
+
+  const minBadge = document.getElementById('minTransfersBadge');
+  const perExpenseBadge = document.getElementById('perExpenseBadge');
+  if (minBadge) minBadge.textContent = `${stats.minTransfers.count}笔`;
+  if (perExpenseBadge) perExpenseBadge.textContent = `${stats.perExpense.count}笔`;
+
+  const compareMin = document.getElementById('compareMinCount');
+  const comparePerExpense = document.getElementById('comparePerExpenseCount');
+  const compareReduction = document.getElementById('compareReduction');
+  if (compareMin) compareMin.textContent = `${stats.minTransfers.count} 次`;
+  if (comparePerExpense) comparePerExpense.textContent = `${stats.perExpense.count} 次`;
+  
+  const reduction = stats.perExpense.count - stats.minTransfers.count;
+  const reductionPercent = stats.perExpense.count > 0 
+    ? ((reduction / stats.perExpense.count) * 100).toFixed(1) 
+    : 0;
+  if (compareReduction) {
+    compareReduction.textContent = 
+      reduction > 0 ? `${reduction} 次 (${reductionPercent}%)` : '无差异';
+  }
 
   renderCategoryStats(data.categoryStats || []);
   renderCharts(data.categoryStats || []);
@@ -814,19 +841,25 @@ function renderSettlement(data) {
     }).join('');
   }
 
+  const transfers = currentTransferTab === 'minTransfers' 
+    ? data.transfers 
+    : (data.perExpenseTransfers || []);
+
   const transferList = document.getElementById('transferList');
-  if (data.transfers.length === 0) {
+  if (transfers.length === 0) {
     transferList.innerHTML = '<p class="empty">暂无转账需求</p>';
     return;
   }
 
-  const totalTransfers = data.transfers.length;
-  const confirmedTransfers = data.transfers.filter(t => t.confirmed).length;
+  const totalTransfers = transfers.length;
+  const confirmedTransfers = transfers.filter(t => t.confirmed).length;
   const progressPercent = totalTransfers > 0 ? (confirmedTransfers / totalTransfers) * 100 : 0;
 
-  const pendingFromMembers = [...new Set(data.transfers.filter(t => !t.confirmed).map(t => t.from))];
+  const pendingFromMembers = [...new Set(transfers.filter(t => !t.confirmed).map(t => t.from))];
 
   const isParticipant = (t) => t.fromId === memberId || t.toId === memberId;
+
+  const totalTransferAmount = transfers.reduce((sum, t) => sum + t.amount, 0);
 
   transferList.innerHTML = `
     <div class="payment-progress-section">
@@ -837,6 +870,10 @@ function renderSettlement(data) {
       <div class="progress-bar">
         <div class="progress-fill" style="width: ${progressPercent}%"></div>
       </div>
+      <div class="transfer-amount-summary">
+        <span class="summary-label">转账总金额:</span>
+        <span class="summary-value">¥${totalTransferAmount.toFixed(2)}</span>
+      </div>
       ${pendingFromMembers.length > 0 ? `
         <div class="pending-info">
           <span class="pending-label">待付款:</span>
@@ -844,7 +881,7 @@ function renderSettlement(data) {
         </div>
       ` : ''}
     </div>
-    ${data.transfers.map(t => `
+    ${transfers.map(t => `
       <div class="transfer-item ${t.confirmed ? 'confirmed' : ''} ${isParticipant(t) ? 'my-transfer' : ''}">
         <div class="transfer-main">
           <span class="from">${escapeHtml(t.from)}</span>
@@ -852,6 +889,11 @@ function renderSettlement(data) {
           <span class="to">${escapeHtml(t.to)}</span>
           <span class="amount">¥${t.amount.toFixed(2)}</span>
         </div>
+        ${t.expenseCount ? `
+          <div class="transfer-detail">
+            <span class="detail-label">包含 ${t.expenseCount} 笔消费</span>
+          </div>
+        ` : ''}
         <div class="transfer-actions">
           ${t.confirmed
             ? `
@@ -871,6 +913,18 @@ function renderSettlement(data) {
       </div>
     `).join('')}
   `;
+}
+
+function switchTransferTab(tab) {
+  currentTransferTab = tab;
+  
+  document.querySelectorAll('.transfer-tab').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === tab);
+  });
+
+  if (currentActivity) {
+    loadSettlement();
+  }
 }
 
 function renderDailyStats(dailyStats) {

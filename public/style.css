@@ -980,6 +980,133 @@ header h1 {
   color: var(--text-secondary);
 }
 
+.transfer-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+  background: var(--border-lighter);
+  padding: 4px;
+  border-radius: 12px;
+}
+
+.transfer-tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 16px;
+  background: transparent;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.transfer-tab:hover {
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.transfer-tab.active {
+  background: var(--card-bg);
+  color: var(--text-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.transfer-tab .tab-icon {
+  font-size: 1.3rem;
+}
+
+.transfer-tab .tab-label {
+  font-weight: 500;
+}
+
+.transfer-tab .tab-badge {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  background: var(--info-light);
+  color: var(--info-dark);
+  border-radius: 10px;
+  font-weight: 500;
+}
+
+.transfer-tab.active .tab-badge {
+  background: var(--button-primary-gradient);
+  color: var(--text-white);
+}
+
+.transfer-compare-info {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 14px;
+  background: var(--chart-box-bg);
+  border-radius: 12px;
+}
+
+.compare-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  background: var(--card-bg);
+  border-radius: 10px;
+}
+
+.compare-item .compare-label {
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+
+.compare-item .compare-value {
+  font-size: 1.05rem;
+  font-weight: bold;
+  color: var(--text-primary);
+}
+
+.compare-item.highlight .compare-value {
+  color: var(--success-color);
+}
+
+.transfer-amount-summary {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(102, 126, 234, 0.2);
+}
+
+.transfer-amount-summary .summary-label {
+  font-size: 0.85rem;
+  color: var(--text-tertiary);
+}
+
+.transfer-amount-summary .summary-value {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--info-dark);
+}
+
+.transfer-detail {
+  width: 100%;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(231, 76, 60, 0.15);
+}
+
+.transfer-detail .detail-label {
+  font-size: 0.8rem;
+  color: var(--text-tertiary);
+}
+
+.transfer-item.confirmed .transfer-detail {
+  border-top-color: rgba(39, 174, 96, 0.15);
+}
+
 .transfer-list {
   display: flex;
   flex-direction: column;
