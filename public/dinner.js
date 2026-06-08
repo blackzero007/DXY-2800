@@ -9,6 +9,13 @@ let barChart = null;
 let exportImageDataUrl = '';
 let editingMemberId = null;
 
+let pollingInterval = null;
+const POLLING_INTERVAL = 15000;
+let lastMemberIds = [];
+let lastExpenseIds = [];
+let isFirstLoad = true;
+let syncNotificationTimer = null;
+
 const CATEGORIES = ['餐饮', '酒水', '甜品', '服务费', '其他'];
 const CATEGORY_COLORS = {
   '餐饮': '#FF6B6B',
@@ -159,6 +166,54 @@ function showToast(message, type = 'info') {
   }, 3000);
 }
 
+function showSyncNotification(message, type = 'info') {
+  let notification = document.getElementById('syncNotification');
+  
+  if (!notification) {
+    notification = document.createElement('div');
+    notification.id = 'syncNotification';
+    notification.className = 'sync-notification';
+    document.body.appendChild(notification);
+  }
+  
+  notification.innerHTML = `<span class="sync-icon">${type === 'member' ? '👥' : type === 'expense' ? '💰' : '🔄'}</span>${message}`;
+  notification.className = `sync-notification show ${type}`;
+  
+  if (syncNotificationTimer) {
+    clearTimeout(syncNotificationTimer);
+  }
+  
+  syncNotificationTimer = setTimeout(() => {
+    notification.classList.remove('show');
+  }, 3000);
+}
+
+function updateSyncStatus(isSyncing) {
+  let statusEl = document.getElementById('syncStatus');
+  
+  if (!statusEl) {
+    const header = document.querySelector('.detail-header h1');
+    if (header) {
+      statusEl = document.createElement('span');
+      statusEl.id = 'syncStatus';
+      statusEl.className = 'sync-status-indicator';
+      statusEl.innerHTML = '<span class="sync-status-dot"></span><span class="sync-status-text">实时同步</span>';
+      header.parentNode.insertBefore(statusEl, header.nextSibling);
+    }
+  }
+  
+  if (statusEl) {
+    const dot = statusEl.querySelector('.sync-status-dot');
+    const text = statusEl.querySelector('.sync-status-text');
+    if (dot) {
+      dot.classList.toggle('syncing', isSyncing);
+    }
+    if (text) {
+      text.textContent = isSyncing ? '同步中...' : '实时同步';
+    }
+  }
+}
+
 let undoToastTimer = null;
 let undoCountdownTimer = null;
 let undoCountdown = 5;
@@ -272,8 +327,14 @@ async function loadDinner() {
     }
 
     currentDinner = data;
+    
+    lastMemberIds = data.members.filter(m => !m.isRemoved).map(m => m.id);
+    lastExpenseIds = data.expenses.map(e => e.id);
+    isFirstLoad = false;
+    
     renderDinner();
     loadSettlement();
+    updateSyncStatus(false);
 
     const isCreated = getUrlParam('created');
     if (isCreated === '1') {
@@ -281,9 +342,98 @@ async function loadDinner() {
         showQrCode();
       }, 500);
     }
+    
+    startPolling();
   } catch (err) {
     showToast('网络错误，请稍后重试', 'error');
     console.error(err);
+  }
+}
+
+function startPolling() {
+  if (pollingInterval) return;
+  
+  pollingInterval = setInterval(() => {
+    pollDinnerData();
+  }, POLLING_INTERVAL);
+  
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+}
+
+function stopPolling() {
+  if (pollingInterval) {
+    clearInterval(pollingInterval);
+    pollingInterval = null;
+  }
+  document.removeEventListener('visibilitychange', handleVisibilityChange);
+}
+
+function handleVisibilityChange() {
+  if (document.hidden) {
+    stopPolling();
+  } else {
+    if (currentInviteCode) {
+      pollDinnerData().then(() => {
+        startPolling();
+      });
+    }
+  }
+}
+
+async function pollDinnerData() {
+  if (!currentInviteCode) return;
+  
+  updateSyncStatus(true);
+  
+  try {
+    const res = await fetch(`/api/dinners/${currentInviteCode}`);
+    const data = await res.json();
+
+    if (!res.ok) {
+      updateSyncStatus(false);
+      return;
+    }
+
+    const newMembers = data.members.filter(m => !m.isRemoved);
+    const newMemberIds = newMembers.map(m => m.id);
+    const newExpenseIds = data.expenses.map(e => e.id);
+
+    const addedMembers = newMembers.filter(m => !lastMemberIds.includes(m.id));
+    const removedMembers = lastMemberIds.filter(id => !newMemberIds.includes(id));
+    
+    const addedExpenses = data.expenses.filter(e => !lastExpenseIds.includes(e.id));
+    const removedExpenses = lastExpenseIds.filter(id => !newExpenseIds.includes(id));
+
+    const hasChanges = addedMembers.length > 0 || removedMembers.length > 0 || 
+                        addedExpenses.length > 0 || removedExpenses.length > 0;
+
+    if (hasChanges) {
+      currentDinner = data;
+      renderDinner();
+      loadSettlement();
+      
+      if (addedMembers.length > 0) {
+        const names = addedMembers.map(m => m.name).join('、');
+        showSyncNotification(`${names} 加入了聚餐`, 'member');
+      }
+      
+      if (addedExpenses.length > 0) {
+        const expense = addedExpenses[0];
+        if (addedExpenses.length === 1) {
+          showSyncNotification(`${expense.memberName} 新增了「${expense.description}」¥${expense.amount.toFixed(2)}`, 'expense');
+        } else {
+          showSyncNotification(`新增了 ${addedExpenses.length} 条支出记录`, 'expense');
+        }
+      }
+      
+      lastMemberIds = newMemberIds;
+      lastExpenseIds = newExpenseIds;
+    }
+
+    updateSyncStatus(false);
+  } catch (err) {
+    console.error('轮询数据失败:', err);
+    updateSyncStatus(false);
   }
 }
 
@@ -720,6 +870,10 @@ document.getElementById('expenseForm').addEventListener('submit', async (e) => {
     document.getElementById('expenseDesc').value = '';
     document.getElementById('expenseAmount').value = '';
 
+    if (data && data.id) {
+      lastExpenseIds.push(data.id);
+    }
+    
     loadDinner();
     showUndoToast('已添加支出，点击撤销', 'add_expense');
   } catch (err) {
@@ -1598,4 +1752,8 @@ window.addEventListener('click', (e) => {
   if (e.target === editMemberModal) {
     closeEditMemberModal();
   }
+});
+
+window.addEventListener('beforeunload', () => {
+  stopPolling();
 });

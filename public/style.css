@@ -1278,6 +1278,87 @@ header h1 {
   text-align: right;
 }
 
+.sync-notification {
+  position: fixed;
+  top: 70px;
+  right: 20px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: #ffffff;
+  padding: 12px 18px;
+  border-radius: 12px;
+  font-size: 14px;
+  box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+  opacity: 0;
+  transform: translateX(100px);
+  transition: all 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+  z-index: 999;
+  max-width: 280px;
+  pointer-events: none;
+}
+
+.sync-notification.show {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.sync-notification .sync-icon {
+  display: inline-block;
+  margin-right: 8px;
+  font-size: 16px;
+}
+
+.sync-notification.member {
+  background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+  box-shadow: 0 4px 15px rgba(17, 153, 142, 0.4);
+}
+
+.sync-notification.expense {
+  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+  box-shadow: 0 4px 15px rgba(240, 147, 251, 0.4);
+}
+
+.sync-status-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  margin-left: 10px;
+}
+
+.sync-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10b981;
+  animation: pulse 2s infinite;
+}
+
+.sync-status-dot.syncing {
+  background: #f59e0b;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.7;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 [data-theme="dark"] .undo-toast {
   background: #1e293b;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
@@ -1299,6 +1380,23 @@ header h1 {
   .undo-toast .undo-btn {
     padding: 7px 14px;
     font-size: 12px;
+  }
+}
+
+@media (max-width: 768px) {
+  .sync-notification {
+    top: auto;
+    bottom: 80px;
+    right: 10px;
+    left: 10px;
+    max-width: none;
+    width: auto;
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+  
+  .sync-status-indicator {
+    display: none;
   }
 }
 
