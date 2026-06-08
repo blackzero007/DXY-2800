@@ -1182,9 +1182,213 @@ function downloadExportImage() {
   showToast('图片已保存', 'success');
 }
 
+let shareCardImageDataUrl = '';
+let shareCardQrCodeUrl = '';
+
+function showShareCard() {
+  if (!currentDinner) {
+    showToast('数据加载中，请稍后再试', 'error');
+    return;
+  }
+
+  const modal = document.getElementById('shareCardModal');
+  const container = document.getElementById('shareCardContainer');
+
+  modal.style.display = 'flex';
+  container.innerHTML = `
+    <div class="share-loading">
+      <div class="loading-spinner"></div>
+      <p>正在生成分享卡片...</p>
+    </div>
+  `;
+  shareCardImageDataUrl = '';
+
+  generateShareCard();
+}
+
+function closeShareCardModal() {
+  document.getElementById('shareCardModal').style.display = 'none';
+}
+
+async function generateShareCard() {
+  try {
+    const qrRes = await fetch(`/api/dinners/${currentInviteCode}/qrcode`);
+    const qrData = await qrRes.json();
+    
+    if (qrRes.ok && qrData.qrCode) {
+      shareCardQrCodeUrl = qrData.inviteUrl;
+      const qrImg = document.getElementById('shareCardQrCode');
+      qrImg.src = qrData.qrCode;
+    }
+
+    populateShareCardData();
+
+    setTimeout(async () => {
+      try {
+        const shareCardArea = document.getElementById('shareCardArea');
+        const canvas = await html2canvas(shareCardArea, {
+          scale: 2,
+          useCORS: true,
+          allowTaint: true,
+          backgroundColor: '#ffffff',
+          logging: false,
+          width: 360,
+        });
+
+        shareCardImageDataUrl = canvas.toDataURL('image/png');
+
+        const container = document.getElementById('shareCardContainer');
+        container.innerHTML = `
+          <img src="${shareCardImageDataUrl}" alt="分享卡片">
+        `;
+      } catch (err) {
+        console.error('生成分享卡片失败:', err);
+        showShareCardError();
+      }
+    }, 500);
+  } catch (err) {
+    console.error('加载二维码失败:', err);
+    showShareCardError();
+  }
+}
+
+function showShareCardError() {
+  const container = document.getElementById('shareCardContainer');
+  container.innerHTML = `
+    <div class="share-loading">
+      <p style="color: #e74c3c;">生成分享卡片失败，请稍后重试</p>
+    </div>
+  `;
+  showToast('生成分享卡片失败', 'error');
+}
+
+function populateShareCardData() {
+  const creator = currentDinner.members.find(m => m.isCreator);
+  
+  document.getElementById('shareCardTitle').textContent = currentDinner.name;
+  document.getElementById('shareCardInviteCode').textContent = currentDinner.inviteCode;
+  document.getElementById('shareCardCreator').textContent = creator ? creator.name : '创建者';
+
+  const avatarEl = document.getElementById('shareCardAvatar');
+  if (creator && creator.name) {
+    const firstChar = creator.name.charAt(0);
+    avatarEl.textContent = firstChar;
+  } else {
+    avatarEl.textContent = '👤';
+  }
+
+  const totalAmount = currentDinner.expenses.reduce((sum, e) => sum + e.amount, 0);
+  const memberCount = currentDinner.members.length;
+  const perPerson = memberCount > 0 ? totalAmount / memberCount : 0;
+
+  document.getElementById('shareCardTotal').textContent = `¥${totalAmount.toFixed(2)}`;
+  document.getElementById('shareCardPerPerson').textContent = `¥${perPerson.toFixed(2)}`;
+  document.getElementById('shareCardMemberCount').textContent = `${memberCount}人`;
+}
+
+function shareToWeChat() {
+  if (!shareCardImageDataUrl) {
+    showToast('分享卡片生成中，请稍候', 'error');
+    return;
+  }
+  
+  if (isWeChatBrowser()) {
+    showToast('请长按图片保存后分享', 'info');
+  } else {
+    downloadShareImage();
+    showToast('图片已保存，请在微信中分享', 'success');
+  }
+}
+
+function shareToQQ() {
+  if (!shareCardImageDataUrl) {
+    showToast('分享卡片生成中，请稍候', 'error');
+    return;
+  }
+
+  const shareUrl = shareCardQrCodeUrl || window.location.href;
+  const title = `${currentDinner.name} - 聚餐AA制分账`;
+  const summary = '快来加入聚餐，一起轻松AA！';
+  
+  const qqShareUrl = `http://connect.qq.com/widget/shareqq/index.html?url=${encodeURIComponent(shareUrl)}&title=${encodeURIComponent(title)}&summary=${encodeURIComponent(summary)}&desc=${encodeURIComponent(summary)}`;
+  
+  window.open(qqShareUrl, '_blank', 'width=600,height=500');
+}
+
+function shareToWeibo() {
+  if (!shareCardImageDataUrl) {
+    showToast('分享卡片生成中，请稍候', 'error');
+    return;
+  }
+
+  const shareUrl = shareCardQrCodeUrl || window.location.href;
+  const title = `${currentDinner.name} - 聚餐AA制分账工具`;
+  
+  const weiboShareUrl = `https://service.weibo.com/share/share.php?url=${encodeURIComponent(shareUrl)}&title=${encodeURIComponent(title)}&pic=${encodeURIComponent(shareCardImageDataUrl)}`;
+  
+  window.open(weiboShareUrl, '_blank', 'width=600,height=500');
+}
+
+async function copyShareImage() {
+  if (!shareCardImageDataUrl) {
+    showToast('分享卡片生成中，请稍候', 'error');
+    return;
+  }
+
+  try {
+    const response = await fetch(shareCardImageDataUrl);
+    const blob = await response.blob();
+    
+    if (navigator.clipboard && navigator.clipboard.write) {
+      await navigator.clipboard.write([
+        new ClipboardItem({ 'image/png': blob })
+      ]);
+      showToast('图片已复制到剪贴板', 'success');
+    } else {
+      showToast('您的浏览器不支持复制图片，请保存图片后手动分享', 'error');
+    }
+  } catch (err) {
+    console.error('复制图片失败:', err);
+    showToast('复制图片失败，请保存图片后手动分享', 'error');
+  }
+}
+
+function copyShareLink() {
+  const shareUrl = shareCardQrCodeUrl || window.location.href;
+  
+  navigator.clipboard.writeText(shareUrl).then(() => {
+    showToast('分享链接已复制', 'success');
+  }).catch(() => {
+    showToast('复制失败，请手动复制', 'error');
+  });
+}
+
+function downloadShareImage() {
+  if (!shareCardImageDataUrl) {
+    showToast('分享卡片生成中，请稍候', 'error');
+    return;
+  }
+
+  const link = document.createElement('a');
+  link.download = `${currentDinner.name || '聚餐分享'}_卡片.png`;
+  link.href = shareCardImageDataUrl;
+  link.click();
+  showToast('图片已保存', 'success');
+}
+
+function isWeChatBrowser() {
+  const ua = navigator.userAgent.toLowerCase();
+  return ua.match(/MicroMessenger/i) && ua.match(/MicroMessenger/i)[0] === 'micromessenger';
+}
+
 window.addEventListener('click', (e) => {
   const exportModal = document.getElementById('exportImageModal');
   if (e.target === exportModal) {
     closeExportImageModal();
+  }
+  
+  const shareModal = document.getElementById('shareCardModal');
+  if (e.target === shareModal) {
+    closeShareCardModal();
   }
 });

@@ -16,6 +16,7 @@
         <span id="inviteCodeDisplay" class="code">-</span>
         <button class="btn-copy" onclick="copyInviteCode()" title="复制邀请码">📋</button>
         <button class="btn-qr" onclick="showQrCode()" title="分享二维码">📱</button>
+        <button class="btn-share" onclick="showShareCard()" title="生成分享卡片">✨ 分享</button>
       </div>
     </header>
 
@@ -207,6 +208,92 @@
         <div class="export-actions">
           <button class="btn btn-secondary" onclick="closeExportImageModal()">关闭</button>
           <button class="btn btn-primary" onclick="downloadExportImage()">💾 保存图片</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="shareCardModal" class="modal">
+      <div class="modal-content share-card-modal">
+        <span class="modal-close" onclick="closeShareCardModal()">&times;</span>
+        <h3>✨ 分享聚餐卡片</h3>
+        <p class="share-tip">生成精美的分享卡片，一键分享到社交平台</p>
+        <div id="shareCardContainer" class="share-card-container">
+          <div class="share-loading">
+            <div class="loading-spinner"></div>
+            <p>正在生成分享卡片...</p>
+          </div>
+        </div>
+        <div class="share-actions">
+          <button class="btn-share-social btn-wechat" onclick="shareToWeChat()" title="分享到微信">
+            <span class="share-icon">💬</span>
+            <span class="share-text">微信</span>
+          </button>
+          <button class="btn-share-social btn-qq" onclick="shareToQQ()" title="分享到QQ">
+            <span class="share-icon">🐧</span>
+            <span class="share-text">QQ</span>
+          </button>
+          <button class="btn-share-social btn-weibo" onclick="shareToWeibo()" title="分享到微博">
+            <span class="share-icon">📢</span>
+            <span class="share-text">微博</span>
+          </button>
+          <button class="btn-share-social btn-copy-img" onclick="copyShareImage()" title="复制图片">
+            <span class="share-icon">🖼️</span>
+            <span class="share-text">复制图片</span>
+          </button>
+          <button class="btn-share-social btn-copy-link" onclick="copyShareLink()" title="复制链接">
+            <span class="share-icon">🔗</span>
+            <span class="share-text">复制链接</span>
+          </button>
+          <button class="btn-share-social btn-download" onclick="downloadShareImage()" title="保存图片">
+            <span class="share-icon">💾</span>
+            <span class="share-text">保存图片</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="shareCardArea" class="share-card-area" style="position: fixed; left: -9999px; top: 0; z-index: -1;">
+      <div class="share-card">
+        <div class="share-card-header">
+          <div class="share-card-bg-decoration"></div>
+          <div class="share-card-avatar-wrapper">
+            <div class="share-card-avatar" id="shareCardAvatar">👤</div>
+            <div class="share-card-crown">👑</div>
+          </div>
+          <div class="share-card-creator" id="shareCardCreator">创建者</div>
+        </div>
+        <div class="share-card-body">
+          <h2 class="share-card-title" id="shareCardTitle">聚餐名称</h2>
+          <div class="share-card-invite-code">
+            <span class="invite-label">邀请码</span>
+            <span class="invite-code" id="shareCardInviteCode">------</span>
+          </div>
+          <div class="share-card-stats">
+            <div class="share-stat-item">
+              <div class="stat-value" id="shareCardTotal">¥0.00</div>
+              <div class="stat-label">总金额</div>
+            </div>
+            <div class="share-stat-divider"></div>
+            <div class="share-stat-item">
+              <div class="stat-value" id="shareCardPerPerson">¥0.00</div>
+              <div class="stat-label">人均</div>
+            </div>
+            <div class="share-stat-divider"></div>
+            <div class="share-stat-item">
+              <div class="stat-value" id="shareCardMemberCount">0人</div>
+              <div class="stat-label">参与人数</div>
+            </div>
+          </div>
+          <div class="share-card-qr-section">
+            <div class="qr-wrapper">
+              <img id="shareCardQrCode" alt="二维码">
+            </div>
+            <p class="qr-tip-text">扫码加入聚餐</p>
+          </div>
+        </div>
+        <div class="share-card-footer">
+          <span class="footer-brand">聚餐AA制分账工具</span>
+          <span class="footer-slogan">快乐聚餐，轻松算账</span>
         </div>
       </div>
     </div>

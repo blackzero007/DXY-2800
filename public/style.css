@@ -2869,3 +2869,349 @@ input:checked + .slider:before {
     left: -19px;
   }
 }
+
+.btn-share {
+  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+  transition: all 0.3s ease;
+  margin-left: 8px;
+}
+
+.btn-share:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(245, 87, 108, 0.4);
+}
+
+.share-card-modal {
+  max-width: 420px;
+  text-align: center;
+}
+
+.share-card-modal h3 {
+  font-size: 1.3rem;
+  margin-bottom: 8px;
+  color: #333;
+}
+
+.share-tip {
+  color: #888;
+  margin-bottom: 20px;
+  font-size: 0.9rem;
+}
+
+.share-card-container {
+  background: linear-gradient(135deg, #f5f7fa 0%, #e4e8eb 100%);
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 300px;
+}
+
+.share-card-container img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+}
+
+.share-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 30px 20px;
+}
+
+.share-loading p {
+  color: #888;
+  font-size: 0.9rem;
+}
+
+.share-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.btn-share-social {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 8px;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 500;
+  transition: all 0.3s ease;
+  background: #f8f9fa;
+  color: #555;
+}
+
+.btn-share-social:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+}
+
+.btn-share-social .share-icon {
+  font-size: 1.5rem;
+}
+
+.btn-share-social .share-text {
+  font-size: 0.75rem;
+}
+
+.btn-wechat:hover {
+  background: #07c160;
+  color: white;
+}
+
+.btn-qq:hover {
+  background: #12b7f5;
+  color: white;
+}
+
+.btn-weibo:hover {
+  background: #e6162d;
+  color: white;
+}
+
+.btn-copy-img:hover {
+  background: #667eea;
+  color: white;
+}
+
+.btn-copy-link:hover {
+  background: #f59e0b;
+  color: white;
+}
+
+.btn-download:hover {
+  background: #10b981;
+  color: white;
+}
+
+.share-card-area {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  width: 360px;
+}
+
+.share-card {
+  background: #ffffff;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
+  position: relative;
+}
+
+.share-card-header {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  padding: 40px 25px 30px;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.share-card-bg-decoration {
+  position: absolute;
+  top: -50%;
+  right: -30%;
+  width: 200px;
+  height: 200px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 50%;
+}
+
+.share-card-bg-decoration::before {
+  content: '';
+  position: absolute;
+  bottom: -80px;
+  left: -100px;
+  width: 150px;
+  height: 150px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 50%;
+}
+
+.share-card-avatar-wrapper {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  margin: 0 auto 12px;
+  z-index: 1;
+}
+
+.share-card-avatar {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.5rem;
+  border: 4px solid white;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.share-card-crown {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  font-size: 1.5rem;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+}
+
+.share-card-creator {
+  color: white;
+  font-size: 0.95rem;
+  font-weight: 500;
+  opacity: 0.95;
+  z-index: 1;
+  position: relative;
+}
+
+.share-card-body {
+  padding: 25px 25px 20px;
+  text-align: center;
+}
+
+.share-card-title {
+  font-size: 1.5rem;
+  font-weight: bold;
+  color: #333;
+  margin-bottom: 16px;
+  word-break: break-all;
+  line-height: 1.3;
+}
+
+.share-card-invite-code {
+  background: linear-gradient(135deg, #f0f4ff 0%, #e8edff 100%);
+  border-radius: 12px;
+  padding: 14px 20px;
+  margin-bottom: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.share-card-invite-code .invite-label {
+  font-size: 0.9rem;
+  color: #666;
+  font-weight: 500;
+}
+
+.share-card-invite-code .invite-code {
+  font-size: 1.3rem;
+  font-weight: bold;
+  color: #667eea;
+  font-family: 'Courier New', monospace;
+  letter-spacing: 2px;
+}
+
+.share-card-stats {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  margin-bottom: 20px;
+  background: #fafafa;
+  border-radius: 12px;
+  padding: 16px 10px;
+}
+
+.share-stat-item {
+  flex: 1;
+  text-align: center;
+  padding: 0 8px;
+}
+
+.share-stat-divider {
+  width: 1px;
+  height: 35px;
+  background: #e0e0e0;
+}
+
+.share-stat-item .stat-value {
+  font-size: 1.3rem;
+  font-weight: bold;
+  color: #e74c3c;
+  margin-bottom: 4px;
+}
+
+.share-stat-item .stat-label {
+  font-size: 0.75rem;
+  color: #888;
+}
+
+.share-card-qr-section {
+  margin-top: 10px;
+}
+
+.share-card-qr-section .qr-wrapper {
+  width: 120px;
+  height: 120px;
+  margin: 0 auto 10px;
+  padding: 8px;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.share-card-qr-section .qr-wrapper img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.share-card-qr-section .qr-tip-text {
+  font-size: 0.8rem;
+  color: #999;
+  margin: 0;
+}
+
+.share-card-footer {
+  background: #fafafa;
+  padding: 15px 25px;
+  text-align: center;
+  border-top: 1px solid #f0f0f0;
+}
+
+.share-card-footer .footer-brand {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #667eea;
+  margin-bottom: 3px;
+}
+
+.share-card-footer .footer-slogan {
+  display: block;
+  font-size: 0.75rem;
+  color: #aaa;
+}
+
+@media (max-width: 768px) {
+  .share-actions {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  
+  .share-card-modal {
+    max-width: 95vw;
+  }
+  
+  .btn-share {
+    padding: 6px 12px;
+    font-size: 0.8rem;
+  }
+}
