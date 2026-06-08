@@ -21,13 +21,29 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
-function addToActivityHistory(inviteCode) {
+function addToActivityHistory(inviteCode, activityInfo = {}) {
   try {
-    let history = JSON.parse(localStorage.getItem('activityHistory') || '[]');
-    if (!history.includes(inviteCode)) {
-      history.unshift(inviteCode);
-      localStorage.setItem('activityHistory', JSON.stringify(history));
+    let history = getActivityHistory();
+    const existingIndex = history.findIndex(item => 
+      (typeof item === 'string' ? item : item.code) === inviteCode
+    );
+    
+    if (existingIndex !== -1) {
+      history.splice(existingIndex, 1);
     }
+    
+    const historyItem = {
+      code: inviteCode,
+      name: activityInfo.name || '',
+      type: activityInfo.type || '',
+      typeIcon: activityInfo.typeIcon || '',
+      typeName: activityInfo.typeName || '',
+      lastVisited: Date.now()
+    };
+    
+    history.unshift(historyItem);
+    history = history.slice(0, 20);
+    localStorage.setItem('activityHistory', JSON.stringify(history));
   } catch (e) {
     console.error('保存活动历史失败:', e);
   }
@@ -35,7 +51,14 @@ function addToActivityHistory(inviteCode) {
 
 function getActivityHistory() {
   try {
-    return JSON.parse(localStorage.getItem('activityHistory') || '[]');
+    const raw = localStorage.getItem('activityHistory') || '[]';
+    const history = JSON.parse(raw);
+    return history.map(item => {
+      if (typeof item === 'string') {
+        return { code: item, name: '', type: '', lastVisited: 0 };
+      }
+      return item;
+    });
   } catch (e) {
     return [];
   }
@@ -43,12 +66,28 @@ function getActivityHistory() {
 
 function removeFromActivityHistory(inviteCode) {
   try {
-    let history = JSON.parse(localStorage.getItem('activityHistory') || '[]');
-    history = history.filter(code => code !== inviteCode);
+    let history = getActivityHistory();
+    history = history.filter(item => item.code !== inviteCode);
     localStorage.setItem('activityHistory', JSON.stringify(history));
   } catch (e) {
     console.error('移除活动历史失败:', e);
   }
+}
+
+async function fetchActivityInfo(inviteCode) {
+  try {
+    const res = await fetch(`/api/activities/${inviteCode}`);
+    if (res.ok) {
+      const data = await res.json();
+      return {
+        name: data.name,
+        type: data.type
+      };
+    }
+  } catch (e) {
+    console.error('获取活动信息失败:', e);
+  }
+  return null;
 }
 
 async function loadActivityTypes() {
@@ -60,9 +99,107 @@ async function loadActivityTypes() {
       renderActivityTypes();
       renderTypeSelect();
       updateExtraFields();
+      renderRecentList();
     }
   } catch (err) {
     console.error('加载活动类型失败:', err);
+  }
+}
+
+function getActivityTypeInfo(type) {
+  return activityTypes.find(t => t.type === type) || {};
+}
+
+function formatRecentTime(timestamp) {
+  if (!timestamp) return '';
+  const now = Date.now();
+  const diff = now - timestamp;
+  
+  if (diff < 60000) return '刚刚';
+  if (diff < 3600000) return Math.floor(diff / 60000) + '分钟前';
+  if (diff < 86400000) return Math.floor(diff / 3600000) + '小时前';
+  if (diff < 86400000 * 7) return Math.floor(diff / 86400000) + '天前';
+  
+  const date = new Date(timestamp);
+  return `${date.getMonth() + 1}/${date.getDate()}`;
+}
+
+async function renderRecentList() {
+  const recentSection = document.getElementById('recentSection');
+  const recentList = document.getElementById('recentList');
+  if (!recentSection || !recentList) return;
+
+  const history = getActivityHistory();
+  const recentItems = history.slice(0, 6);
+
+  if (recentItems.length === 0) {
+    recentSection.style.display = 'none';
+    return;
+  }
+
+  recentSection.style.display = 'block';
+
+  const itemsWithInfo = await Promise.all(recentItems.map(async (item) => {
+    const typeInfo = getActivityTypeInfo(item.type);
+    let name = item.name;
+    let typeIcon = item.typeIcon || typeInfo.icon || '📋';
+    let typeName = item.typeName || typeInfo.name || '活动';
+
+    if (!name) {
+      const info = await fetchActivityInfo(item.code);
+      if (info) {
+        name = info.name;
+        const newTypeInfo = getActivityTypeInfo(info.type);
+        typeIcon = newTypeInfo.icon || typeIcon;
+        typeName = newTypeInfo.name || typeName;
+        addToActivityHistory(item.code, {
+          name: info.name,
+          type: info.type,
+          typeIcon: newTypeInfo.icon,
+          typeName: newTypeInfo.name
+        });
+      }
+    }
+
+    return {
+      ...item,
+      name: name || '未命名活动',
+      typeIcon,
+      typeName
+    };
+  }));
+
+  recentList.innerHTML = itemsWithInfo.map(item => `
+    <div class="recent-item" onclick="quickJoinActivity('${item.code}')" title="${escapeHtml(item.name)}">
+      <div class="recent-item-icon">${item.typeIcon}</div>
+      <div class="recent-item-info">
+        <div class="recent-item-name">${escapeHtml(item.name)}</div>
+        <div class="recent-item-meta">
+          <span class="recent-item-code">${item.code}</span>
+          <span class="recent-item-time">${formatRecentTime(item.lastVisited)}</span>
+        </div>
+      </div>
+      <span class="recent-item-arrow">→</span>
+    </div>
+  `).join('');
+}
+
+async function quickJoinActivity(inviteCode) {
+  const savedName = localStorage.getItem('memberName');
+  const savedMemberId = localStorage.getItem('memberId');
+
+  if (savedMemberId && savedName) {
+    autoJoinActivity(inviteCode, savedName);
+  } else {
+    document.getElementById('inviteCode').value = inviteCode;
+    const joinNameInput = document.getElementById('joinName');
+    joinNameInput.focus();
+    
+    const joinCard = document.querySelector('.card:nth-child(3)');
+    if (joinCard) {
+      joinCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      joinCard.style.animation = 'pulse 2s ease-in-out';
+    }
   }
 }
 
@@ -187,7 +324,19 @@ async function autoJoinActivity(inviteCode, memberName) {
 
     localStorage.setItem('memberId', data.member.id);
     localStorage.setItem('memberName', data.member.name);
-    addToActivityHistory(inviteCode);
+    
+    const activityInfo = await fetchActivityInfo(inviteCode);
+    if (activityInfo) {
+      const typeInfo = getActivityTypeInfo(activityInfo.type);
+      addToActivityHistory(inviteCode, {
+        name: activityInfo.name,
+        type: activityInfo.type,
+        typeIcon: typeInfo.icon,
+        typeName: typeInfo.name
+      });
+    } else {
+      addToActivityHistory(inviteCode);
+    }
 
     if (scanNotice) {
       scanNotice.className = 'scan-notice success';
@@ -296,7 +445,14 @@ document.getElementById('createForm').addEventListener('submit', async (e) => {
     const member = data.members[0];
     localStorage.setItem('memberId', member.id);
     localStorage.setItem('memberName', member.name);
-    addToActivityHistory(data.inviteCode);
+    
+    const typeInfo = getActivityTypeInfo(selectedType);
+    addToActivityHistory(data.inviteCode, {
+      name: name,
+      type: selectedType,
+      typeIcon: typeInfo.icon,
+      typeName: typeInfo.name
+    });
 
     showToast('活动创建成功！', 'success');
     setTimeout(() => {
@@ -340,7 +496,19 @@ document.getElementById('joinForm').addEventListener('submit', async (e) => {
 
     localStorage.setItem('memberId', data.member.id);
     localStorage.setItem('memberName', data.member.name);
-    addToActivityHistory(inviteCode);
+    
+    const activityInfo = await fetchActivityInfo(inviteCode);
+    if (activityInfo) {
+      const typeInfo = getActivityTypeInfo(activityInfo.type);
+      addToActivityHistory(inviteCode, {
+        name: activityInfo.name,
+        type: activityInfo.type,
+        typeIcon: typeInfo.icon,
+        typeName: typeInfo.name
+      });
+    } else {
+      addToActivityHistory(inviteCode);
+    }
 
     showToast(data.isNew ? '加入成功！' : '欢迎回来！', 'success');
     setTimeout(() => {

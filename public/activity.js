@@ -135,6 +135,49 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
+function addToActivityHistory(inviteCode, activityInfo = {}) {
+  try {
+    let history = getActivityHistory();
+    const existingIndex = history.findIndex(item => 
+      (typeof item === 'string' ? item : item.code) === inviteCode
+    );
+    
+    if (existingIndex !== -1) {
+      history.splice(existingIndex, 1);
+    }
+    
+    const historyItem = {
+      code: inviteCode,
+      name: activityInfo.name || '',
+      type: activityInfo.type || '',
+      typeIcon: activityInfo.typeIcon || '',
+      typeName: activityInfo.typeName || '',
+      lastVisited: Date.now()
+    };
+    
+    history.unshift(historyItem);
+    history = history.slice(0, 20);
+    localStorage.setItem('activityHistory', JSON.stringify(history));
+  } catch (e) {
+    console.error('保存活动历史失败:', e);
+  }
+}
+
+function getActivityHistory() {
+  try {
+    const raw = localStorage.getItem('activityHistory') || '[]';
+    const history = JSON.parse(raw);
+    return history.map(item => {
+      if (typeof item === 'string') {
+        return { code: item, name: '', type: '', lastVisited: 0 };
+      }
+      return item;
+    });
+  } catch (e) {
+    return [];
+  }
+}
+
 function formatDate(dateStr) {
   const date = new Date(dateStr);
   const now = new Date();
@@ -187,6 +230,13 @@ async function loadActivity() {
     loadSettlement();
     loadReminderSettings();
     startReminderCheck();
+    
+    addToActivityHistory(currentInviteCode, {
+      name: currentActivity.name,
+      type: currentActivity.type,
+      typeIcon: currentActivityType.icon,
+      typeName: currentActivityType.name
+    });
 
     const isCreated = getUrlParam('created');
     if (isCreated === '1') {

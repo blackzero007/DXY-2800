@@ -91,7 +91,14 @@ async function loadActivities() {
 
 function getActivityHistory() {
   try {
-    return JSON.parse(localStorage.getItem('activityHistory') || '[]');
+    const raw = localStorage.getItem('activityHistory') || '[]';
+    const history = JSON.parse(raw);
+    return history.map(item => {
+      if (typeof item === 'string') {
+        return item;
+      }
+      return item.code;
+    });
   } catch (e) {
     return [];
   }
@@ -99,9 +106,13 @@ function getActivityHistory() {
 
 function removeFromActivityHistory(inviteCodes) {
   try {
-    let history = JSON.parse(localStorage.getItem('activityHistory') || '[]');
+    const raw = localStorage.getItem('activityHistory') || '[]';
+    let history = JSON.parse(raw);
     const codesToRemove = Array.isArray(inviteCodes) ? inviteCodes : [inviteCodes];
-    history = history.filter(code => !codesToRemove.includes(code));
+    history = history.filter(item => {
+      const code = typeof item === 'string' ? item : item.code;
+      return !codesToRemove.includes(code);
+    });
     localStorage.setItem('activityHistory', JSON.stringify(history));
   } catch (e) {
     console.error('移除活动历史失败:', e);
